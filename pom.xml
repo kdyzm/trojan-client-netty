@@ -71,19 +71,6 @@
                     <include>**/*.*</include>
                 </includes>
             </resource>
-            <resource>
-                <directory>${project.basedir}</directory>
-                <filtering>true</filtering>
-                <includes>
-                    <include>*.properties</include>
-                    <include>*.txt</include>
-                    <include>*.yaml</include>
-                    <include>*.yml</include>
-                    <include>*.html</include>
-                    <include>*.htm</include>
-                </includes>
-                <targetPath>${project.build.directory}</targetPath>
-            </resource>
         </resources>
         <plugins>
             <plugin>
@@ -102,6 +89,9 @@
                 <version>2.22.2</version>
                 <configuration>
                     <encoding>UTF-8</encoding>
+                    <systemPropertyVariables>
+                        <trojan.data.dir>${project.basedir}/src/test/resources</trojan.data.dir>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>

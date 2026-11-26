@@ -1,6 +1,7 @@
 package com.kdyzm.trojan.client.netty.geo;
 
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
+import com.kdyzm.trojan.client.netty.properties.DataPaths;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
 import com.kdyzm.trojan.client.netty.rules.ConfigExecutor;
 import com.kdyzm.trojan.client.netty.rules.RoutingRegistry;
@@ -34,6 +35,7 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     private static final long APPLY_TIMEOUT_MILLIS = 120000L;
 
     private final ConfigProperties properties;
+    private final DataPaths dataPaths;
     private final RoutingRegistry registry;
     private final ConfigExecutor configExecutor;
     private final GeoDownloader downloader;
@@ -58,9 +60,10 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     private volatile boolean closed = false;
     private final Properties meta = new Properties();
 
-    public GeoManager(ConfigProperties properties, RoutingRegistry registry,
+    public GeoManager(ConfigProperties properties, DataPaths dataPaths, RoutingRegistry registry,
                       ConfigExecutor configExecutor, GeoDownloader downloader) {
         this.properties = properties;
+        this.dataPaths = dataPaths;
         this.registry = registry;
         this.configExecutor = configExecutor;
         this.downloader = downloader;
@@ -70,8 +73,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         loadMeta();
         GeoData initial = loadFromDisk();
         registry.rebuildGeo(initial);
-        boolean missing = !new File(properties.getGeoipPath()).exists()
-                || !new File(properties.getGeositePath()).exists();
+        boolean missing = !Files.exists(dataPaths.geoipFile())
+                || !Files.exists(dataPaths.geositeFile());
         if (missing) {
             updateNow();
         }
@@ -104,8 +107,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
                         synchronized (applyLock) {
                             replaceGeoFiles(geoipBytes, geositeBytes);
                             registry.rebuildGeo(new GeoData(siteEntries, ipEntries));
-                            recordMeta(properties.getGeoipPath(), geoipBytes, byteArrayToHex(ipSha));
-                            recordMeta(properties.getGeositePath(), geositeBytes, byteArrayToHex(siteSha));
+                            recordMeta(dataPaths.geoipFile().toString(), geoipBytes, byteArrayToHex(ipSha));
+                            recordMeta(dataPaths.geositeFile().toString(), geositeBytes, byteArrayToHex(siteSha));
                             lastError = null;
                             lastSuccessMillis = System.currentTimeMillis();
                         }
@@ -134,8 +137,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         Set<String> missingSites = new LinkedHashSet<>(current.referencedGeoSiteCodes());
         missingSites.removeAll(current.getGeoData().siteCodes());
         return new GeoStatus(updating.get(), lastError, lastSuccessMillis,
-                fileStatus(properties.getGeoipPath(), properties.getGeoipUrl()),
-                fileStatus(properties.getGeositePath(), properties.getGeositeUrl()),
+                fileStatus(dataPaths.geoipFile(), properties.getGeoipUrl()),
+                fileStatus(dataPaths.geositeFile(), properties.getGeositeUrl()),
                 Collections.unmodifiableSet(missingIps), Collections.unmodifiableSet(missingSites));
     }
 
@@ -150,13 +153,13 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         Map<String, GeoIpEntry> ips = Collections.emptyMap();
         Map<String, java.util.List<GeoDomain>> sites = Collections.emptyMap();
         try {
-            File ipFile = new File(properties.getGeoipPath());
-            if (ipFile.exists()) {
-                ips = GeoProtoDecoder.decodeGeoIp(Files.readAllBytes(ipFile.toPath()));
+            Path ipFile = dataPaths.geoipFile();
+            if (Files.exists(ipFile)) {
+                ips = GeoProtoDecoder.decodeGeoIp(Files.readAllBytes(ipFile));
             }
-            File siteFile = new File(properties.getGeositePath());
-            if (siteFile.exists()) {
-                sites = GeoProtoDecoder.decodeGeoSite(Files.readAllBytes(siteFile.toPath()));
+            Path siteFile = dataPaths.geositeFile();
+            if (Files.exists(siteFile)) {
+                sites = GeoProtoDecoder.decodeGeoSite(Files.readAllBytes(siteFile));
             }
         } catch (Exception e) {
             lastError = "加载本地 Geo 文件失败: " + e.getMessage();
@@ -165,10 +168,9 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         return new GeoData(sites, ips);
     }
 
-    private GeoFileStatus fileStatus(String path, String url) {
-        File file = new File(path);
-        boolean exists = file.exists();
-        String key = new File(path).getAbsolutePath();
+    private GeoFileStatus fileStatus(Path path, String url) {
+        boolean exists = Files.exists(path);
+        String key = path.toAbsolutePath().toString();
         long downloadedAt = 0L;
         String sha = null;
         synchronized (meta) {
@@ -182,7 +184,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
             }
             sha = meta.getProperty(key + ".sha256");
         }
-        return new GeoFileStatus(path, url, exists, exists ? file.length() : 0L, downloadedAt, sha);
+        return new GeoFileStatus(path.toString(), url, exists,
+                exists ? path.toFile().length() : 0L, downloadedAt, sha);
     }
 
     /**
@@ -191,8 +194,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
      * 最后清理临时/备份文件并抛出原始异常。只有这里成功返回，调用方才会发布内存数据并写元数据。
      */
     private void replaceGeoFiles(byte[] geoipBytes, byte[] geositeBytes) throws IOException {
-        Path geoipTarget = new File(properties.getGeoipPath()).toPath().toAbsolutePath();
-        Path geositeTarget = new File(properties.getGeositePath()).toPath().toAbsolutePath();
+        Path geoipTarget = dataPaths.geoipFile().toAbsolutePath();
+        Path geositeTarget = dataPaths.geositeFile().toAbsolutePath();
         boolean geoipExisted = Files.exists(geoipTarget);
         boolean geositeExisted = Files.exists(geositeTarget);
         Path geoipTemp = null;
@@ -298,8 +301,9 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     }
 
     private File metaFile() {
-        File ip = new File(properties.getGeoipPath()).getAbsoluteFile();
-        return new File(ip.getParentFile(), META_FILE);
+        Path ip = dataPaths.geoipFile().toAbsolutePath();
+        Path parent = ip.getParent();
+        return parent == null ? new File(META_FILE) : parent.resolve(META_FILE).toFile();
     }
 
     private static byte[] sha256(byte[] data) throws Exception {

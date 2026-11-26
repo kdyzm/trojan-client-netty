@@ -30,10 +30,12 @@ public class ConfigUtil {
     private long usersLastModified = -1;
 
     private final ConfigProperties configProperties;
+    private final DataPaths dataPaths;
 
     @Autowired
-    public ConfigUtil(ConfigProperties configProperties) {
+    public ConfigUtil(ConfigProperties configProperties, DataPaths dataPaths) {
         this.configProperties = configProperties;
+        this.dataPaths = dataPaths;
     }
 
     /**
@@ -42,15 +44,15 @@ public class ConfigUtil {
      * @return 用户名 → 密码（均已 trim）
      */
     public synchronized Map<String, String> getUsers() throws IOException {
-        File file = new File(configProperties.getAuthenticationPath());
+        File file = dataPaths.usersFile().toFile();
         long modified = file.lastModified();
         if (modified != usersLastModified || usersLastModified == -1) {
             if (modified == 0L) {
                 if (usersLastModified == -1) {
-                    throw new IOException("用户文件不存在: " + configProperties.getAuthenticationPath());
+                    throw new IOException("用户文件不存在: " + dataPaths.usersFile());
                 }
                 //文件被删除：保留旧数据
-                log.warn("用户文件不存在，保留上次加载的数据: {}", configProperties.getAuthenticationPath());
+                log.warn("用户文件不存在，保留上次加载的数据: {}", dataPaths.usersFile());
                 usersLastModified = 0L;
                 return users;
             }
@@ -63,10 +65,10 @@ public class ConfigUtil {
                         throw (IOException) e;
                     }
                     //首载即畸形内容：包装后快速失败
-                    throw new IOException("用户文件解析失败: " + configProperties.getAuthenticationPath(), e);
+                    throw new IOException("用户文件解析失败: " + dataPaths.usersFile(), e);
                 }
                 //读取/解析失败：保留旧数据
-                log.warn("读取用户文件失败，保留上次加载的数据: {}", configProperties.getAuthenticationPath(), e);
+                log.warn("读取用户文件失败，保留上次加载的数据: {}", dataPaths.usersFile(), e);
                 usersLastModified = modified;
                 return users;
             }

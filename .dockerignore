@@ -1,0 +1,21 @@
+# 运行期数据（含凭据），禁止进入 Docker 构建上下文
+/data/
+/logs/
+
+# 版本控制与本地工具
+/.git/
+/.idea/
+/.claude/
+/.superpowers/
+/.playwright-mcp/
+*.iml
+
+# 文档与源码构建中间产物（保留 target 下的 jar 供 ADD 使用）
+/docs/
+target/classes/
+target/test-classes/
+target/generated-sources/
+target/generated-test-sources/
+target/maven-archiver/
+target/maven-status/
+target/surefire-reports/

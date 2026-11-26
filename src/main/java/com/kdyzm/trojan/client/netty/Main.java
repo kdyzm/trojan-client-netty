@@ -1,19 +1,24 @@
 package com.kdyzm.trojan.client.netty;
 
+import com.kdyzm.trojan.client.netty.bootstrap.DataDirectory;
 import com.kdyzm.trojan.client.netty.config.Config;
 import com.kdyzm.trojan.client.netty.server.NettyServer;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 /**
  * @author kdyzm
  * @date 2021-04-23
  */
-@Slf4j
 public class Main {
 
     public static void main(String[] args) {
+        //先定位数据目录并写入系统属性：logback/config.yml 都依赖它，必须在任何 logger 之前执行
+        DataDirectory.bootstrap();
+        Logger log = LoggerFactory.getLogger(Main.class);
         log.info("proxy netty server is starting ......");
+        String configFile = System.getProperty(DataDirectory.DATA_DIR_PROPERTY) + "/config.yml";
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.register(Config.class);
             //注册 shutdown hook：Ctrl+C / kill 时优雅关闭（关闭 accept channel 并停掉各 EventLoopGroup）
@@ -23,7 +28,7 @@ public class Main {
             NettyServer server = ctx.getBean(NettyServer.class);
             server.start();
         } catch (Exception e) {
-            log.error("代理服务器启动失败，请检查端口是否被占用、config.yml 配置是否正确", e);
+            log.error("代理服务器启动失败，请检查端口是否被占用、{} 语法与字段是否正确", configFile, e);
             System.exit(1);
         }
     }

@@ -6,6 +6,7 @@ import com.kdyzm.trojan.client.netty.geo.GeoDownloader;
 import com.kdyzm.trojan.client.netty.geo.GeoManager;
 import com.kdyzm.trojan.client.netty.geo.HttpGeoDownloader;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
+import com.kdyzm.trojan.client.netty.properties.DataPaths;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
 import com.kdyzm.trojan.client.netty.rules.ConfigExecutor;
@@ -14,8 +15,6 @@ import com.kdyzm.trojan.client.netty.rules.RulesStore;
 import com.kdyzm.trojan.client.netty.rules.RulesWatcher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.io.File;
 
 @Configuration
 public class RoutingConfig {
@@ -43,13 +42,13 @@ public class RoutingConfig {
     }
 
     @Bean
-    public RulesStore rulesStore(ConfigProperties properties, RoutingRegistry registry) {
+    public RulesStore rulesStore(ConfigProperties properties, RoutingRegistry registry, DataPaths dataPaths) {
         RoutingSettings fallback = RoutingSettings.parse(properties.getProxyMode(), "direct", "as-is",
                 RoutingSettings.defaults());
         RoutingSettings bootstrap = RoutingSettings.parse(properties.getRoutingMode(),
                 properties.getRoutingFinal(), properties.getRoutingDomainStrategy(), fallback);
-        return new RulesStore(new File(properties.getRulesPath()),
-                new File(properties.getPacFilePath()), bootstrap, registry);
+        return new RulesStore(dataPaths.rulesFile().toFile(),
+                dataPaths.pacFile().toFile(), bootstrap, registry);
     }
 
     @Bean
@@ -58,9 +57,9 @@ public class RoutingConfig {
     }
 
     @Bean(destroyMethod = "close")
-    public GeoManager geoManager(ConfigProperties properties, RoutingRegistry registry,
+    public GeoManager geoManager(ConfigProperties properties, DataPaths dataPaths, RoutingRegistry registry,
                                  ConfigExecutor configExecutor, GeoDownloader geoDownloader) {
-        return new GeoManager(properties, registry, configExecutor, geoDownloader);
+        return new GeoManager(properties, dataPaths, registry, configExecutor, geoDownloader);
     }
 
     @Bean(destroyMethod = "close")

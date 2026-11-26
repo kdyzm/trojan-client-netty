@@ -13,6 +13,7 @@ socks5:
     #true或者false，是否启用认证的开关
     enabel: true
     #socks5认证信息文件，当authentication配置项为true时生效，表示授权用户文件路径，存储着用户名:密码键值对
+    #相对路径以 data 目录为基准；需要放到 data 之外时请写绝对路径
     path: ./users.properties
 
 trojan:

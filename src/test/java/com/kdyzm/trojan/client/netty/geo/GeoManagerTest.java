@@ -1,6 +1,7 @@
 package com.kdyzm.trojan.client.netty.geo;
 
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
+import com.kdyzm.trojan.client.netty.properties.DataPaths;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
 import com.kdyzm.trojan.client.netty.routing.RuleCompiler;
@@ -84,7 +85,9 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
-        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
+                registry, executor, downloader);
         try {
             manager.initialize();
             waitUntilIdle(manager);
@@ -104,7 +107,9 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> { throw new IOException("network down"); };
-        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
+                registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());
@@ -135,7 +140,9 @@ public class GeoManagerTest {
         };
         Files.write(new File(props.getGeositePath()).toPath(), geoSiteData());
         Files.write(new File(props.getGeoipPath()).toPath(), geoIpData());
-        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
+                registry, executor, downloader);
         try {
             assertTrue(manager.updateNow());
             assertTrue(started.await(2, TimeUnit.SECONDS));
@@ -159,7 +166,9 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? newSite : newIp;
-        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
+                registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());
@@ -210,7 +219,9 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
-        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
+                registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());

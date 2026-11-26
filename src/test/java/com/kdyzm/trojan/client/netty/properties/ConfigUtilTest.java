@@ -39,7 +39,9 @@ public class ConfigUtilTest {
     public void testUsersReloadAfterFileChange() throws Exception {
         File users = tempFolder.newFile("users.properties");
         write(users, "alice=secret123\n");
-        ConfigUtil configUtil = new ConfigUtil(properties(users.getAbsolutePath()));
+        ConfigProperties props = properties(users.getAbsolutePath());
+        ConfigUtil configUtil = new ConfigUtil(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()));
 
         Map<String, String> first = configUtil.getUsers();
         assertEquals("secret123", first.get("alice"));
@@ -57,7 +59,9 @@ public class ConfigUtilTest {
     public void testUsersMalformedEscapeKeepsOldData() throws Exception {
         File users = tempFolder.newFile("users.properties");
         write(users, "alice=secret123\n");
-        ConfigUtil configUtil = new ConfigUtil(properties(users.getAbsolutePath()));
+        ConfigProperties props = properties(users.getAbsolutePath());
+        ConfigUtil configUtil = new ConfigUtil(props,
+                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()));
         Map<String, String> first = configUtil.getUsers();
         assertEquals("secret123", first.get("alice"));
 

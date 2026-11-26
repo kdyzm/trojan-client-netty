@@ -20,6 +20,7 @@
 |v5.1|集成http/https本地代理|
 |v6.0|http/https代理集成trojan客户端|
 |v7.0|完整规则路由：域名/IP/Geo 规则、rules.yml、Geo 数据下载与网页配置|
+|v7.1|运行期文件统一到 data 目录，blacklist.html 随 jar 发布|
 
 ## 一.项目运行
 
@@ -33,15 +34,80 @@ mvn clean package
 
 温馨提示：windows环境无法直接使用该程序，需配合 [Proxifier](https://www.proxifier.com/download/) 软件一起使用
 
+### 首次启动
+
+```bash
+mkdir -p data
+cp config.example.yml data/config.yml
+cp users.properties.example data/users.properties
+cp pac.txt.example data/pac.txt
+# 编辑 data/config.yml 填写 trojan.server.host / password
+java -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
+```
+
+> 发布时把 `target/trojan-client-*.jar` 与三个 `.example` 复制到同一目录，之后所有命令都基于该目录执行。
+
+数据目录默认是启动目录下的 `data/`（v7.1 起全部运行期文件都放在这里），可通过以下任一方式覆盖（优先级从高到低）：
+
+```bash
+java -Dtrojan.data.dir=/opt/trojan/data -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
+TROJAN_DATA_DIR=/opt/trojan/data java -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
+```
+
+使用自定义数据目录时，把下文所有 `data` 替换成实际目录（程序启动报错时会打印解析后的绝对路径与可直接执行的命令）。
+
+`data/config.yml` 内的相对路径（`users.properties`、`pac.txt`、rules、geo）一律相对数据目录解析；需要引用数据目录之外的文件时写绝对路径。
+
+### 从旧版（根目录散放）迁移
+
+新版启动时若发现根目录仍有 `config.yml`、`users.properties`、`pac.txt`、`rules.yml`、`geoip.dat`、`geosite.dat`、`geo-meta.properties` 或 `logs/`，且数据目录还没有 `config.yml`，会直接报错并打印迁移命令，不会自动移动文件；数据目录已就绪时这些旧文件只会告警并被忽略。手动迁移示例（`DATA_DIR` 填实际数据目录，默认 `./data`）：
+
+Git Bash / macOS / Linux：
+
+```bash
+DATA_DIR="$(pwd)/data"
+mkdir -p "$DATA_DIR"
+for f in config.yml users.properties pac.txt rules.yml geoip.dat geosite.dat geo-meta.properties; do
+  [ -e "$f" ] && mv "$f" "$DATA_DIR"/
+done
+[ -d logs ] && mv logs "$DATA_DIR"/logs
+```
+
+PowerShell：
+
+```powershell
+$DATA_DIR = Join-Path (Get-Location) 'data'
+New-Item -ItemType Directory -Force $DATA_DIR | Out-Null
+$files = 'config.yml','users.properties','pac.txt','rules.yml','geoip.dat','geosite.dat','geo-meta.properties'
+foreach ($f in $files) { if (Test-Path $f) { Move-Item $f $DATA_DIR } }
+if (Test-Path logs) { Move-Item logs (Join-Path $DATA_DIR 'logs') }
+```
+
+### Docker
+
+```bash
+docker build -t trojan-client .
+docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 10810:10810 trojan-client
+```
+
+镜像工作目录为 `/app`，运行期数据固定读取 `/app/data`（镜像内已设置 `TROJAN_DATA_DIR=/app/data`）。首次使用先在宿主机 `data/` 放好 `config.yml`、`users.properties`、`pac.txt`；镜像内自带三个 `.example` 模板，可用 `docker run --rm -it --entrypoint sh -v "$(pwd)/data:/app/data" trojan-client` 进入容器复制。
+
+> 容器内管理页默认绑定 `127.0.0.1`，要让宿主机通过 `-p 10810:10810` 访问，需要把 `data/config.yml` 的 `monitor.host` 改为 `0.0.0.0`。该端口没有账号认证，暴露后同网络任何人都能修改规则；不需要管理页时请去掉 `-p 10810:10810`。
+
 ## 二.配置文件详解
 
 |配置文件名|配置文件描述|
 |---|---|
-|config.yml|根配置文件|
-|users.properties|默认的授权用户文件|
-|pac.txt|默认的地址行为控制名单（v7.0 起仅用于首次迁移）|
-|rules.yml|规则路由配置文件，v7.0 起实际生效的规则来源，首次启动时由 pac.txt 迁移生成（详见下文《4.rules.yml》）|
-|geoip.dat / geosite.dat|GeoIP / GeoSite 数据文件，供 GEOIP、GEOSITE 规则使用，可在配置页手动或定时更新（详见下文《四、网页配置与 Geo 数据》）|
+|trojan-client-netty-*.jar|程序本体，内部已包含管理页面与 blacklist.html|
+|config.example.yml / users.properties.example / pac.txt.example|首次安装模板，复制到 data/ 后按需修改|
+|data/config.yml|主配置（含 trojan 凭据，勿提交）|
+|data/users.properties|默认的授权用户文件|
+|data/pac.txt|默认的地址行为控制名单（v7.0 起仅用于首次迁移，可为空）|
+|data/rules.yml|规则路由配置文件，v7.0 起实际生效的规则来源，首次启动时由 pac.txt 迁移生成（详见下文《4.rules.yml》）|
+|data/geoip.dat / data/geosite.dat / data/geo-meta.properties|GeoIP / GeoSite 数据与元信息，可在配置页手动或定时更新（详见下文《四、网页配置与 Geo 数据》）|
+|data/logs/|运行日志|
+
+> 所有相对路径均相对数据目录（默认 `./data`）。旧版根目录散放的文件需要手动迁移，见上文《从旧版（根目录散放）迁移》。
 
 ### 1.config.yml
 
@@ -61,6 +127,7 @@ socks5:
     #true或者false，是否启用认证的开关
     enabel: true
     #socks5认证信息文件，当authentication配置项为true时生效，表示授权用户文件路径，存储着用户名:密码键值对
+    #相对路径以 data 目录为基准；需要放到 data 之外时请写绝对路径
     path: ./users.properties
 
 trojan:
@@ -170,6 +237,8 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 ```
 
 省略 `routing.*` 时，初始 mode 沿用 `proxy.mode`（`pac` 视作 `rule`），final=direct、domainStrategy=as-is；这些值也会作为 rules.yml 缺失字段的兜底（每次加载都按字段逐个兜底，并非只在首次生成时生效）。
+
+上面 `rules.path`、`geo.geoip.path`、`geo.geosite.path` 的相对路径同样以数据目录为基准，默认即 `data/rules.yml`、`data/geoip.dat`、`data/geosite.dat`。
 
 > 安全提示：配置接口复用 `monitor.host` / `monitor.port`，默认只绑定 `127.0.0.1`。若把 `monitor.host` 改为 `0.0.0.0`，局域网内任何人都能访问配置页并修改规则；程序没有账号认证，请勿在不可信网络暴露该端口。写接口要求 `X-Routing-Admin: 1` 请求头，可阻止跨站伪造，但不能替代网络层访问控制。请使用 IP 或 localhost 访问管理页，不要使用域名（防 DNS rebinding）。
 

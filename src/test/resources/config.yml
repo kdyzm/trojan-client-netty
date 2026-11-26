@@ -1,0 +1,27 @@
+# 单元测试专用占位配置，禁止写入真实凭据
+server:
+  port:
+    socks5: 18008
+    http: 18009
+
+proxy:
+  mode: global
+
+socks5:
+  authentication:
+    enabel: false
+    path: ./users.properties
+
+trojan:
+  password: test-password
+  server:
+    host: 127.0.0.1
+    port: 443
+
+pacfile:
+  path: ./pac.txt
+
+monitor:
+  enabled: false
+  host: 127.0.0.1
+  port: 18010
