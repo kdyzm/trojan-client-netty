@@ -21,7 +21,7 @@
   html { background: var(--paper); }
   body {
     margin: 0; background: var(--paper); color: var(--ink);
-    font-family: var(--sans); font-size: 13px; line-height: 1.5;
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
   .shell { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
@@ -31,16 +31,16 @@
     gap: 24px; padding: 20px 0 14px;
   }
   .kicker {
-    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    font-size: 10px; letter-spacing: .22em; text-transform: uppercase;
     color: var(--muted);
   }
   h1 {
-    font-family: var(--serif); font-weight: 400; font-size: 30px;
+    font-family: var(--serif); font-weight: 400; font-size: 32px;
     line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 0;
   }
   .head-meta { display: flex; align-items: baseline; gap: 22px; padding-bottom: 2px; }
   .nav-link {
-    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
     color: var(--ink); text-decoration: none;
     border-bottom: 1px solid var(--ink); padding-bottom: 2px;
   }
@@ -50,7 +50,7 @@
   .banner {
     display: none; padding: 10px 12px; margin: 0 0 18px;
     border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .06);
-    font-size: 12px;
+    font-size: 13px;
   }
   .banner.error { border-left-color: var(--accent); background: rgba(178, 58, 43, .07); }
   .banner.info { border-left-color: var(--olive); }
@@ -68,11 +68,11 @@
   }
   .tabs button:last-child { border-right: 0; }
   .tabs button b {
-    display: block; font-family: var(--serif); font-size: 20px;
+    display: block; font-family: var(--serif); font-size: 22px;
     font-weight: 400; line-height: 1;
   }
   .tabs button span {
-    display: block; margin-top: 6px; font-size: 9px;
+    display: block; margin-top: 6px; font-size: 10px;
     letter-spacing: .16em; text-transform: uppercase;
   }
   .tabs button.active { background: var(--ink); color: var(--paper); }
@@ -85,11 +85,11 @@
     gap: 16px; margin-bottom: 12px; flex-wrap: wrap;
   }
   .actions { display: flex; gap: 8px; align-items: center; }
-  .hint { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+  .hint { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
 
   .btn {
     appearance: none; border: 1px solid var(--ink); background: transparent;
-    color: var(--ink); font-family: var(--sans); font-size: 10px;
+    color: var(--ink); font-family: var(--sans); font-size: 11px;
     letter-spacing: .1em; text-transform: uppercase;
     padding: 9px 14px; cursor: pointer; border-radius: 0;
     white-space: nowrap;
@@ -101,11 +101,11 @@
 
   .table-wrap { overflow-x: auto; }
   .rule-table {
-    width: 100%; min-width: 780px; border-collapse: collapse;
+    width: 100%; min-width: 820px; border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
   .rule-table th {
-    font-size: 9px; font-weight: 400; letter-spacing: .14em;
+    font-size: 10px; font-weight: 400; letter-spacing: .14em;
     text-transform: uppercase; color: var(--muted); text-align: left;
     padding: 8px 7px; border-bottom: 1px solid var(--ink); white-space: nowrap;
   }
@@ -115,37 +115,40 @@
   }
   .rule-table tr:hover td { background: rgba(178, 58, 43, .035); }
   .rule-table .idx {
-    width: 46px; font-family: var(--mono); font-size: 10px; color: var(--muted);
+    width: 46px; font-family: var(--mono); font-size: 11px; color: var(--muted);
   }
   .rule-input, .rule-select {
     width: 100%; border: 1px solid var(--rule); background: transparent;
-    color: var(--ink); font-family: var(--mono); font-size: 11px;
+    color: var(--ink); font-family: var(--mono); font-size: 12px;
     padding: 6px 7px; border-radius: 0;
   }
   .rule-input:focus, .rule-select:focus {
-    outline: none; border-color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--ink);
+    outline: 2px solid var(--accent); outline-offset: 1px;
+    border-color: var(--rule); box-shadow: none;
   }
   .rule-select { max-width: 176px; }
   .ops { white-space: nowrap; width: 112px; }
   .icon-btn {
     appearance: none; border: 1px solid transparent; background: transparent;
-    color: var(--muted); font-family: var(--mono); font-size: 13px;
+    color: var(--muted); font-family: var(--mono); font-size: 14px;
     line-height: 1; cursor: pointer; padding: 5px 6px; border-radius: 0;
   }
   .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
 
   .batch { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 14px; }
   .batch label {
-    display: block; font-size: 9px; letter-spacing: .16em;
+    display: block; font-size: 10px; letter-spacing: .16em;
     text-transform: uppercase; color: var(--muted); margin-bottom: 7px;
   }
   textarea {
     width: 100%; min-height: 92px; border: 1px dashed var(--rule);
     background: transparent; color: var(--ink); font-family: var(--mono);
-    font-size: 11px; padding: 10px; border-radius: 0; resize: vertical;
+    font-size: 12px; padding: 10px; border-radius: 0; resize: vertical;
   }
-  textarea:focus { outline: none; border-color: var(--ink); }
+  textarea:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+    border-color: var(--rule);
+  }
   .batch-foot { display: flex; gap: 14px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 
   .settings-grid {
@@ -154,17 +157,17 @@
     border-bottom: 1px solid var(--rule); padding: 18px 0;
   }
   .field label {
-    display: block; font-size: 9px; letter-spacing: .16em;
+    display: block; font-size: 10px; letter-spacing: .16em;
     text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
   }
   .field select {
     width: 100%; border: 1px solid var(--rule); background: transparent;
-    color: var(--ink); font-family: var(--mono); font-size: 11px;
+    color: var(--ink); font-family: var(--mono); font-size: 12px;
     padding: 8px 7px; border-radius: 0;
   }
   .field select:focus {
-    outline: none; border-color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--ink);
+    outline: 2px solid var(--accent); outline-offset: 1px;
+    border-color: var(--rule); box-shadow: none;
   }
   .field select:disabled { opacity: .45; }
   .settings-actions {
@@ -175,25 +178,23 @@
   .geo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .geo-block { border-top: 1px solid var(--ink); padding-top: 12px; }
   .geo-block h3 {
-    font-family: var(--serif); font-size: 17px; font-weight: 400;
+    font-family: var(--serif); font-size: 18px; font-weight: 400;
     margin: 0 0 8px;
   }
   .kv {
     display: flex; justify-content: space-between; gap: 16px;
-    padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 11px;
+    padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 12px;
   }
   .kv span:first-child {
     color: var(--muted); flex: 0 0 auto; white-space: nowrap;
   }
   .kv span:last-child {
-    font-family: var(--mono); font-size: 10px; text-align: right;
+    font-family: var(--mono); font-size: 11px; text-align: right;
     overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0;
   }
 
   .btn:focus-visible, .icon-btn:focus-visible,
-  .tabs button:focus-visible, .rule-input:focus-visible,
-  .rule-select:focus-visible, .field select:focus-visible,
-  textarea:focus-visible, .nav-link:focus-visible {
+  .tabs button:focus-visible, .nav-link:focus-visible {
     outline: 2px solid var(--ink); outline-offset: 3px;
   }
 
@@ -201,18 +202,18 @@
     .shell { padding: 0 18px; }
     .masthead { align-items: flex-start; flex-direction: column; gap: 10px; }
     .head-meta { width: 100%; justify-content: flex-end; }
-    h1 { font-size: 26px; }
+    h1 { font-size: 28px; }
     .settings-grid { grid-template-columns: 1fr; gap: 14px; }
     .geo-grid { grid-template-columns: 1fr; gap: 20px; }
   }
   @media (max-width: 640px) {
     .tabs button { padding: 10px; }
-    .tabs button b { font-size: 17px; }
+    .tabs button b { font-size: 19px; }
     .toolbar, .settings-actions { align-items: flex-start; flex-direction: column; }
     .actions { width: 100%; }
     .btn { flex: 1; text-align: center; }
     .batch-foot { flex-direction: column; align-items: flex-start; }
-    .rule-table { min-width: 680px; }
+    .rule-table { min-width: 720px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }

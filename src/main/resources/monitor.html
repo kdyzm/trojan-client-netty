@@ -21,7 +21,7 @@
   html { background: var(--paper); }
   body {
     margin: 0; background: var(--paper); color: var(--ink);
-    font-family: var(--sans); font-size: 13px; line-height: 1.5;
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
   .shell { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
@@ -31,19 +31,19 @@
     gap: 24px; padding: 20px 0 14px;
   }
   .kicker {
-    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    font-size: 10px; letter-spacing: .22em; text-transform: uppercase;
     color: var(--muted);
   }
   h1 {
-    font-family: var(--serif); font-weight: 400; font-size: 30px;
+    font-family: var(--serif); font-weight: 400; font-size: 32px;
     line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 0;
   }
   .head-meta {
     display: flex; align-items: baseline; gap: 22px; padding-bottom: 2px;
   }
-  #status { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  #status { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
   .nav-link {
-    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
     color: var(--ink); text-decoration: none;
     border-bottom: 1px solid var(--ink); padding-bottom: 2px;
   }
@@ -57,28 +57,28 @@
   .summary > div:last-child { border-right: 0; }
   .summary b {
     display: block; font-family: var(--serif); font-weight: 400;
-    font-size: 32px; line-height: 1; letter-spacing: -.02em;
+    font-size: 34px; line-height: 1; letter-spacing: -.02em;
     font-variant-numeric: tabular-nums;
   }
   .summary span {
-    display: block; margin-top: 7px; font-size: 9px;
+    display: block; margin-top: 7px; font-size: 10px;
     letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
   }
   .ledger { margin-top: 26px; }
   .table-wrap { overflow-x: auto; }
   table {
-    width: 100%; min-width: 940px; border-collapse: collapse;
+    width: 100%; min-width: 980px; border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
   th {
     position: sticky; top: 0; z-index: 1; background: var(--paper);
-    font-size: 9px; font-weight: 400; letter-spacing: .14em;
+    font-size: 10px; font-weight: 400; letter-spacing: .14em;
     text-transform: uppercase; color: var(--muted); text-align: left;
     padding: 9px 10px; border-bottom: 1px solid var(--ink); white-space: nowrap;
   }
   td {
     padding: 9px 10px; border-bottom: 1px solid var(--rule-soft);
-    font-size: 12px; white-space: nowrap;
+    font-size: 13px; white-space: nowrap;
   }
   tbody tr:hover td { background: rgba(178, 58, 43, .035); }
   th:nth-child(n+5), td:nth-child(n+5) { text-align: right; }
@@ -86,7 +86,7 @@
   th.sortable:hover, th.sorted { color: var(--accent); }
   th.sorted.asc::after { content: " ↑"; }
   th.sorted.desc::after { content: " ↓"; }
-  .tag { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; }
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; }
   .tag-proxy { color: var(--accent); }
   .tag-direct { color: var(--olive); }
   .tag-block {
@@ -100,10 +100,10 @@
     border-bottom: 1px solid var(--ink);
   }
   .empty b {
-    display: block; font-family: var(--serif); font-size: 26px;
+    display: block; font-family: var(--serif); font-size: 28px;
     font-weight: 400;
   }
-  .empty span { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .empty span { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); }
   a:focus-visible, th:focus-visible {
     outline: 2px solid var(--ink); outline-offset: 3px;
   }
@@ -111,11 +111,11 @@
     .shell { padding: 0 18px; }
     .masthead { align-items: flex-start; flex-direction: column; gap: 10px; }
     .head-meta { width: 100%; justify-content: space-between; }
-    h1 { font-size: 26px; }
+    h1 { font-size: 28px; }
     .summary { grid-template-columns: 1fr 1fr; }
     .summary > div:nth-child(2) { border-right: 0; }
     .summary > div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
-    .summary b { font-size: 27px; }
+    .summary b { font-size: 29px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
