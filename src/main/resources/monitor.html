@@ -68,17 +68,19 @@
   .table-wrap { overflow-x: auto; }
   table {
     width: 100%; min-width: 980px; border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
+    table-layout: fixed; font-variant-numeric: tabular-nums;
   }
   th {
     position: sticky; top: 0; z-index: 1; background: var(--paper);
     font-size: 10px; font-weight: 400; letter-spacing: .14em;
     text-transform: uppercase; color: var(--muted); text-align: left;
     padding: 9px 10px; border-bottom: 1px solid var(--ink); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
   }
   td {
     padding: 9px 10px; border-bottom: 1px solid var(--rule-soft);
     font-size: 13px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
   }
   tbody tr:hover td { background: rgba(178, 58, 43, .035); }
   th:nth-child(n+5), td:nth-child(n+5) { text-align: right; }
@@ -147,6 +149,17 @@
   <section class="ledger">
     <div class="table-wrap">
       <table>
+        <colgroup>
+          <col style="width: 15%">
+          <col style="width: 7%">
+          <col style="width: 8%">
+          <col style="width: 30%">
+          <col style="width: 8%">
+          <col style="width: 8%">
+          <col style="width: 8%">
+          <col style="width: 8%">
+          <col style="width: 8%">
+        </colgroup>
         <thead>
           <tr>
             <th class="sortable" data-key="src" scope="col">来源</th>
@@ -284,7 +297,16 @@ function renderRows() {
                  "durationText", "upRateText", "downRateText", "upTotalText", "downTotalText"];
   for (const r of lastRows) {
     const tr = document.createElement("tr");
-    tr.innerHTML = cells.map(c => "<td>" + r[c] + "</td>").join("");
+    tr.innerHTML = cells.map(function (c, i) {
+      //来源与目标可能很长：固定列宽 + 省略号，title 提供完整值
+      if (i === 0) {
+        return "<td title=\"" + r.srcText + "\">" + r[c] + "</td>";
+      }
+      if (i === 3) {
+        return "<td title=\"" + r.targetText + "\">" + r[c] + "</td>";
+      }
+      return "<td>" + r[c] + "</td>";
+    }).join("");
     tbody.appendChild(tr);
   }
   document.getElementById("empty").style.display = lastRows.length ? "none" : "block";
