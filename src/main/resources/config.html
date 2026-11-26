@@ -127,6 +127,14 @@
     border-color: var(--rule); box-shadow: none;
   }
   .rule-select { max-width: 176px; }
+  .rule-input.invalid {
+    border: 2px solid var(--accent); padding: 5px 6px;
+  }
+  .rule-hint {
+    display: block; margin-top: 4px; font-size: 11px; line-height: 1.45;
+    color: var(--accent);
+  }
+  .rule-hint[hidden] { display: none; }
   .ops { white-space: nowrap; width: 112px; }
   .icon-btn {
     appearance: none; border: 1px solid transparent; background: transparent;
@@ -591,7 +599,7 @@ IP-CIDR,10.0.0.0/8,DIRECT</code>
         <p class="help-syntax">GEOIP,CODE,ACTION</p>
         <p>按目标 IP 所属国家/地区码匹配，数据来自 geoip.dat。</p>
         <code class="help-code">GEOIP,cn,DIRECT</code>
-        <p class="help-note">域名目标需要 ip-if-non-match 才会解析出 IP；否则 GEOIP 只对 IP 目标生效。</p>
+        <p class="help-note">域名目标需要 ip-if-non-match 才会解析出 IP；否则 GEOIP 只对 IP 目标生效。code 未收录时会在规则值下方即时提示。</p>
         <div class="help-codes" data-code-kind="geoip">
           <div class="help-codes-head"><span>可用 code</span><span class="help-code-count" data-code-count>—</span></div>
           <input class="help-code-search" type="search" placeholder="搜索 code 或释义" aria-label="搜索 GEOIP code">
@@ -608,7 +616,7 @@ IP-CIDR,10.0.0.0/8,DIRECT</code>
         <p>按 geosite.dat 中的域名分类匹配，常见分类如 cn、category-ads-all。</p>
         <code class="help-code">GEOSITE,category-ads-all,BLOCK
 GEOSITE,cn,DIRECT</code>
-        <p class="help-note">分类不存在时会显示在 Geo 页签的“缺失分类”中，规则暂时不生效。</p>
+        <p class="help-note">分类不存在时会在规则值下方即时提示，该条规则暂时不生效。</p>
         <div class="help-codes" data-code-kind="geosite">
           <div class="help-codes-head"><span>可用 code</span><span class="help-code-count" data-code-count>—</span></div>
           <input class="help-code-search" type="search" placeholder="搜索 code 或释义" aria-label="搜索 GEOSITE code">
@@ -668,7 +676,7 @@ function renderRules() {
     const no = n < 10 ? "0" + n : String(n);
     tr.innerHTML = "<td class=\"idx\">" + no + "</td>"
       + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"type\" aria-label=\"第 " + n + " 条规则类型\">" + typeOptions + "</select></td>"
-      + "<td><input class=\"rule-input\" type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\" aria-label=\"第 " + n + " 条规则值\"></td>"
+      + "<td><input class=\"rule-input\" type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\" aria-label=\"第 " + n + " 条规则值\" aria-describedby=\"rule-hint-" + index + "\"><span class=\"rule-hint\" id=\"rule-hint-" + index + "\" hidden></span></td>"
       + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"action\" aria-label=\"第 " + n + " 条规则动作\">" + actionOptions + "</select></td>"
       + "<td class=\"ops\">"
       + "<button class=\"icon-btn\" data-up=\"" + index + "\" title=\"上移\" aria-label=\"上移第 " + n + " 条规则\">↑</button>"
@@ -676,6 +684,112 @@ function renderRules() {
       + "<button class=\"icon-btn\" data-del=\"" + index + "\" title=\"删除\" aria-label=\"删除第 " + n + " 条规则\">×</button>"
       + "</td>";
     body.appendChild(tr);
+    applyRuleValidation(tr, index);
+  });
+}
+
+/**
+ * 校验 GEOIP/GEOSITE 规则值是否存在于当前已加载的 dat。
+ * 返回提示文案；非 GEO 类型、空值、code 合法或 code 表未就绪时返回 null。
+ */
+function validateRuleValue(rule) {
+  if (rule.type !== "GEOIP" && rule.type !== "GEOSITE") {
+    return null;
+  }
+  const kind = rule.type.toLowerCase();
+  if (!geoCodes || !Array.isArray(geoCodes[kind]) || geoCodes[kind].length === 0) {
+    //dat 未加载或读取失败时不做校验，避免误报
+    return null;
+  }
+  const value = String(rule.value || "").trim().toLowerCase();
+  if (!value) {
+    return null;
+  }
+  const exists = geoCodes[kind].some(function (item) {
+    return String(item.code).toLowerCase() === value;
+  });
+  if (exists) {
+    return null;
+  }
+  const dat = kind === "geoip" ? "geoip.dat" : "geosite.dat";
+  let message = "当前 " + dat + " 未收录该 code，规则不会生效";
+  const suggestion = suggestGeoCode(kind, value);
+  if (suggestion) {
+    message += "；你可能想写 " + suggestion;
+  }
+  return message;
+}
+
+/** 在 code 表里找编辑距离最近的候选；距离超过阈值时返回 null */
+function suggestGeoCode(kind, value) {
+  if (value.length < 3) {
+    return null;
+  }
+  const limit = value.length <= 4 ? 1 : 2;
+  let best = null;
+  let bestDistance = limit + 1;
+  geoCodes[kind].forEach(function (item) {
+    const code = String(item.code).toLowerCase();
+    if (Math.abs(code.length - value.length) > limit) {
+      return;
+    }
+    const distance = editDistance(code, value);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = code;
+    }
+  });
+  return best;
+}
+
+function editDistance(a, b) {
+  const previous = [];
+  const current = [];
+  for (let j = 0; j <= b.length; j++) {
+    previous[j] = j;
+  }
+  for (let i = 1; i <= a.length; i++) {
+    current[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)
+      );
+    }
+    for (let j = 0; j <= b.length; j++) {
+      previous[j] = current[j];
+    }
+  }
+  return previous[b.length];
+}
+
+function applyRuleValidation(tr, index) {
+  const input = tr.querySelector(".rule-input");
+  const hint = tr.querySelector(".rule-hint");
+  if (!input || !hint || !rules[index]) {
+    return;
+  }
+  const message = validateRuleValue(rules[index]);
+  if (message) {
+    input.classList.add("invalid");
+    input.setAttribute("aria-invalid", "true");
+    hint.textContent = message;
+    hint.hidden = false;
+  } else {
+    input.classList.remove("invalid");
+    input.removeAttribute("aria-invalid");
+    hint.textContent = "";
+    hint.hidden = true;
+  }
+}
+
+function refreshRuleValidation() {
+  document.querySelectorAll("#ruleRows tr").forEach(function (tr) {
+    const input = tr.querySelector(".rule-input");
+    if (input) {
+      applyRuleValidation(tr, Number(input.dataset.i));
+    }
   });
 }
 async function loadRules() {
@@ -687,6 +801,9 @@ async function loadRules() {
   renderRules();
 }
 async function saveRules() {
+  const invalid = rules.filter(function (rule) {
+    return validateRuleValue(rule) !== null;
+  }).length;
   const response = await fetch("/api/rules", {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=UTF-8", "X-Routing-Admin": "1" },
@@ -696,7 +813,11 @@ async function saveRules() {
   if (!response.ok) { showBanner(text, true); return; }
   hideBanner();
   await loadRules();
-  showBanner("规则已保存，新连接立即生效", false);
+  if (invalid > 0) {
+    showBanner("规则已保存；其中 " + invalid + " 条 GEOIP/GEOSITE 规则指向当前 dat 未收录的 code，暂不生效", true);
+  } else {
+    showBanner("规则已保存，新连接立即生效", false);
+  }
 }
 async function loadSettings() {
   const response = await fetch("/api/settings");
@@ -732,10 +853,8 @@ function fileCard(title, file) {
 async function loadStatus() {
   const response = await fetch("/api/status");
   const data = await response.json();
-  document.getElementById("geoipCard").innerHTML = fileCard("geoip.dat", data.geo.geoip)
-    + "<div class=\"kv\"><span>缺失分类</span><span>" + esc((data.geo.missingGeoipCodes || []).join(", ") || "无") + "</span></div>";
-  document.getElementById("geositeCard").innerHTML = fileCard("geosite.dat", data.geo.geosite)
-    + "<div class=\"kv\"><span>缺失分类</span><span>" + esc((data.geo.missingGeositeCodes || []).join(", ") || "无") + "</span></div>";
+  document.getElementById("geoipCard").innerHTML = fileCard("geoip.dat", data.geo.geoip);
+  document.getElementById("geositeCard").innerHTML = fileCard("geosite.dat", data.geo.geosite);
   document.getElementById("geoState").textContent = data.geo.updateRunning
     ? "正在更新…" : (data.geo.lastError ? "上次失败：" + data.geo.lastError : "空闲");
   if (data.rules.error) { showBanner("规则文件错误：" + data.rules.error, true); }
@@ -745,6 +864,10 @@ async function loadStatus() {
   if (!data.geo.updateRunning && geoPoll) {
     clearInterval(geoPoll);
     geoPoll = null;
+    //更新结束后 code 表可能变化，重新拉取并刷新规则校验
+    geoCodes = null;
+    geoCodesError = null;
+    loadGeoCodes();
   }
 }
 async function updateGeo() {
@@ -769,12 +892,24 @@ document.querySelectorAll(".tabs button").forEach(function (button) {
     });
   });
 });
+document.getElementById("ruleRows").addEventListener("input", function (event) {
+  const target = event.target;
+  if (!target.classList || !target.classList.contains("rule-input") || target.dataset.f !== "value") {
+    return;
+  }
+  const index = Number(target.dataset.i);
+  if (!isNaN(index) && rules[index]) {
+    rules[index].value = target.value;
+    applyRuleValidation(target.closest("tr"), index);
+  }
+});
 document.getElementById("ruleRows").addEventListener("change", function (event) {
   const target = event.target;
   const index = Number(target.dataset.i);
   const field = target.dataset.f;
   if (!isNaN(index) && field) {
     rules[index][field] = target.value;
+    applyRuleValidation(target.closest("tr"), index);
   }
 });
 document.getElementById("ruleRows").addEventListener("click", function (event) {
@@ -1028,6 +1163,7 @@ async function loadGeoCodes() {
   geoCodesLoading = false;
   renderGeoCodeKind("geoip");
   renderGeoCodeKind("geosite");
+  refreshRuleValidation();
 }
 
 document.querySelectorAll(".help-code-search").forEach(function (input) {
@@ -1099,6 +1235,7 @@ helpDialog.addEventListener("click", function (event) {
 loadRules();
 loadSettings();
 loadStatus();
+loadGeoCodes();
 </script>
 </body>
 </html>
