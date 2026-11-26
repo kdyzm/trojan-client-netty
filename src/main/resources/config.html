@@ -5,115 +5,323 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>trojan-client 规则配置</title>
 <style>
-  body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-         background: #f5f6f8; margin: 0; color: #1c2733; }
-  header { background: linear-gradient(135deg, #14213d, #1f3a68); color: #fff;
-           padding: 16px 24px; display: flex; align-items: baseline; gap: 16px; }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
-  header a { color: #cfe0ff; font-size: 13px; text-decoration: none; }
-  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
-  .banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
-  .banner.error { background: #fdecea; color: #a61b1b; border: 1px solid #f5c2c0; }
-  .banner.info { background: #eaf2ff; color: #1d4ed8; border: 1px solid #c7dbff; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-  .tabs button { border: 1px solid #cfd8e3; background: #fff; color: #40536a; padding: 6px 16px;
-                 border-radius: 6px; cursor: pointer; font-size: 13px; }
-  .tabs button.active { background: #1f3a68; color: #fff; border-color: #1f3a68; }
-  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 6px rgba(16,24,40,.08);
-          padding: 16px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 8px; border-bottom: 1px solid #e8ebf0; text-align: left; }
-  th { background: #f0f3f8; color: #40536a; }
-  input, select, textarea, button { font-size: 13px; }
-  input[type=text] { width: 96%; padding: 5px 7px; border: 1px solid #cfd8e3; border-radius: 4px; }
-  select { padding: 5px; border: 1px solid #cfd8e3; border-radius: 4px; }
-  .btn { padding: 6px 14px; border: 1px solid #cfd8e3; background: #fff; border-radius: 6px; cursor: pointer; }
-  .btn.primary { background: #1f3a68; color: #fff; border-color: #1f3a68; }
-  .btn.danger { color: #b42318; border-color: #f3c5c1; }
-  .row { display: flex; gap: 10px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
-  textarea { width: 100%; min-height: 100px; padding: 8px; border: 1px solid #cfd8e3;
-             border-radius: 6px; font-family: Consolas, monospace; }
-  .muted { color: #5c6b7a; font-size: 12px; }
-  .geo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .geo-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; }
-  .geo-card h3 { margin: 0 0 8px; font-size: 14px; }
-  .kv { display: flex; justify-content: space-between; padding: 2px 0; }
-  .kv span:first-child { color: #5c6b7a; }
-  @media (max-width: 760px) { .geo-grid { grid-template-columns: 1fr; } }
+  :root {
+    --paper: #f6f3ec;
+    --ink: #171512;
+    --muted: #6f675a;
+    --rule: #d8d2c4;
+    --rule-soft: #e2dccd;
+    --accent: #b23a2b;
+    --olive: #4b5d52;
+    --serif: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+    --sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: Consolas, "SFMono-Regular", "JetBrains Mono", "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+  header.site { border-bottom: 2px solid var(--ink); }
+  .masthead {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 24px; padding: 20px 0 14px;
+  }
+  .kicker {
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 400; font-size: 30px;
+    line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 0;
+  }
+  .head-meta { display: flex; align-items: baseline; gap: 22px; padding-bottom: 2px; }
+  .nav-link {
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink); text-decoration: none;
+    border-bottom: 1px solid var(--ink); padding-bottom: 2px;
+  }
+  .nav-link:hover { color: var(--accent); border-color: var(--accent); }
+  main { padding: 22px 0 56px; }
+
+  .banner {
+    display: none; padding: 10px 12px; margin: 0 0 18px;
+    border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .06);
+    font-size: 12px;
+  }
+  .banner.error { border-left-color: var(--accent); background: rgba(178, 58, 43, .07); }
+  .banner.info { border-left-color: var(--olive); }
+
+  .tabs.index {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+    margin: 0 0 24px;
+  }
+  .tabs button {
+    appearance: none; background: transparent; border: 0;
+    border-right: 1px solid var(--rule); text-align: left;
+    padding: 12px 16px; cursor: pointer; color: var(--muted);
+    font-family: var(--sans);
+  }
+  .tabs button:last-child { border-right: 0; }
+  .tabs button b {
+    display: block; font-family: var(--serif); font-size: 20px;
+    font-weight: 400; line-height: 1;
+  }
+  .tabs button span {
+    display: block; margin-top: 6px; font-size: 9px;
+    letter-spacing: .16em; text-transform: uppercase;
+  }
+  .tabs button.active { background: var(--ink); color: var(--paper); }
+  .tabs button.active b { color: var(--paper); }
+  .tabs button:hover:not(.active) { color: var(--ink); }
+
+  .panel { min-height: 240px; }
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 16px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .hint { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+
+  .btn {
+    appearance: none; border: 1px solid var(--ink); background: transparent;
+    color: var(--ink); font-family: var(--sans); font-size: 10px;
+    letter-spacing: .1em; text-transform: uppercase;
+    padding: 9px 14px; cursor: pointer; border-radius: 0;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--ink); border-color: var(--ink); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .table-wrap { overflow-x: auto; }
+  .rule-table {
+    width: 100%; min-width: 780px; border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .rule-table th {
+    font-size: 9px; font-weight: 400; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--muted); text-align: left;
+    padding: 8px 7px; border-bottom: 1px solid var(--ink); white-space: nowrap;
+  }
+  .rule-table td {
+    padding: 6px 7px; border-bottom: 1px solid var(--rule-soft);
+    vertical-align: middle;
+  }
+  .rule-table tr:hover td { background: rgba(178, 58, 43, .035); }
+  .rule-table .idx {
+    width: 46px; font-family: var(--mono); font-size: 10px; color: var(--muted);
+  }
+  .rule-input, .rule-select {
+    width: 100%; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 11px;
+    padding: 6px 7px; border-radius: 0;
+  }
+  .rule-input:focus, .rule-select:focus {
+    outline: none; border-color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .rule-select { max-width: 176px; }
+  .ops { white-space: nowrap; width: 112px; }
+  .icon-btn {
+    appearance: none; border: 1px solid transparent; background: transparent;
+    color: var(--muted); font-family: var(--mono); font-size: 13px;
+    line-height: 1; cursor: pointer; padding: 5px 6px; border-radius: 0;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .batch { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .batch label {
+    display: block; font-size: 9px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 7px;
+  }
+  textarea {
+    width: 100%; min-height: 92px; border: 1px dashed var(--rule);
+    background: transparent; color: var(--ink); font-family: var(--mono);
+    font-size: 11px; padding: 10px; border-radius: 0; resize: vertical;
+  }
+  textarea:focus { outline: none; border-color: var(--ink); }
+  .batch-foot { display: flex; gap: 14px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+
+  .settings-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px; border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--rule); padding: 18px 0;
+  }
+  .field label {
+    display: block; font-size: 9px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+  }
+  .field select {
+    width: 100%; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 11px;
+    padding: 8px 7px; border-radius: 0;
+  }
+  .field select:focus {
+    outline: none; border-color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .field select:disabled { opacity: .45; }
+  .settings-actions {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 16px; margin-top: 16px; flex-wrap: wrap;
+  }
+
+  .geo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .geo-block { border-top: 1px solid var(--ink); padding-top: 12px; }
+  .geo-block h3 {
+    font-family: var(--serif); font-size: 17px; font-weight: 400;
+    margin: 0 0 8px;
+  }
+  .kv {
+    display: flex; justify-content: space-between; gap: 16px;
+    padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 11px;
+  }
+  .kv span:first-child {
+    color: var(--muted); flex: 0 0 auto; white-space: nowrap;
+  }
+  .kv span:last-child {
+    font-family: var(--mono); font-size: 10px; text-align: right;
+    overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0;
+  }
+
+  .btn:focus-visible, .icon-btn:focus-visible,
+  .tabs button:focus-visible, .rule-input:focus-visible,
+  .rule-select:focus-visible, .field select:focus-visible,
+  textarea:focus-visible, .nav-link:focus-visible {
+    outline: 2px solid var(--ink); outline-offset: 3px;
+  }
+
+  @media (max-width: 900px) {
+    .shell { padding: 0 18px; }
+    .masthead { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .head-meta { width: 100%; justify-content: flex-end; }
+    h1 { font-size: 26px; }
+    .settings-grid { grid-template-columns: 1fr; gap: 14px; }
+    .geo-grid { grid-template-columns: 1fr; gap: 20px; }
+  }
+  @media (max-width: 640px) {
+    .tabs button { padding: 10px; }
+    .tabs button b { font-size: 17px; }
+    .toolbar, .settings-actions { align-items: flex-start; flex-direction: column; }
+    .actions { width: 100%; }
+    .btn { flex: 1; text-align: center; }
+    .batch-foot { flex-direction: column; align-items: flex-start; }
+    .rule-table { min-width: 680px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>trojan-client 规则配置</h1>
-  <a href="/">连接监控</a>
-</header>
-<main>
-  <div id="banner" class="banner" style="display:none"></div>
-  <div class="tabs">
-    <button data-tab="rules" class="active">规则</button>
-    <button data-tab="settings">设置</button>
-    <button data-tab="geo">Geo 数据</button>
+<header class="site">
+  <div class="shell masthead">
+    <div>
+      <div class="kicker">Trojan Client / Rules</div>
+      <h1>规则配置</h1>
+    </div>
+    <div class="head-meta">
+      <a class="nav-link" href="/">连接监控</a>
+    </div>
   </div>
+</header>
 
-  <section id="tab-rules" class="card">
-    <div class="row">
-      <button class="btn" id="addRule">新增一行</button>
-      <button class="btn primary" id="saveRules">保存规则</button>
-      <span class="muted">按列表顺序匹配，首条命中即生效</span>
+<main class="shell">
+  <div id="banner" class="banner" role="status" style="display:none"></div>
+
+  <nav class="tabs index" role="tablist" aria-label="配置分区">
+    <button class="active" data-tab="rules" role="tab" aria-selected="true" aria-controls="tab-rules">
+      <b>01</b><span>规则</span>
+    </button>
+    <button data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">
+      <b>02</b><span>设置</span>
+    </button>
+    <button data-tab="geo" role="tab" aria-selected="false" aria-controls="tab-geo">
+      <b>03</b><span>Geo 数据</span>
+    </button>
+  </nav>
+
+  <section id="tab-rules" class="panel" role="tabpanel">
+    <div class="toolbar">
+      <span class="hint">按列表顺序匹配 · 首条命中即生效</span>
+      <div class="actions">
+        <button class="btn" id="addRule">新增一行</button>
+        <button class="btn primary" id="saveRules">保存规则</button>
+      </div>
     </div>
-    <table>
-      <thead>
-      <tr><th style="width:48px">序号</th><th style="width:170px">类型</th><th>值</th>
-        <th style="width:110px">动作</th><th style="width:150px">操作</th></tr>
-      </thead>
-      <tbody id="ruleRows"></tbody>
-    </table>
-    <div class="row" style="margin-top:16px">
-      <textarea id="batch" placeholder="批量粘贴，每行一条，例如：&#10;DOMAIN-SUFFIX,google.com,PROXY"></textarea>
+    <div class="table-wrap">
+      <table class="rule-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">类型</th>
+            <th scope="col">值</th>
+            <th scope="col">动作</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody id="ruleRows"></tbody>
+      </table>
     </div>
-    <div class="row">
-      <button class="btn" id="importRules">导入到列表末尾</button>
-      <span class="muted">支持 # 注释与空行；导入后仍需点“保存规则”</span>
+    <div class="batch">
+      <label for="batch">批量粘贴</label>
+      <textarea id="batch" placeholder="每行一条，例如：&#10;DOMAIN-SUFFIX,google.com,PROXY&#10;GEOIP,cn,DIRECT"></textarea>
+      <div class="batch-foot">
+        <button class="btn" id="importRules">导入到列表末尾</button>
+        <span class="hint">支持 # 注释与空行；导入后仍需点“保存规则”</span>
+      </div>
     </div>
   </section>
 
-  <section id="tab-settings" class="card" style="display:none">
-    <div class="row">
-      <label>模式
+  <section id="tab-settings" class="panel" style="display:none" role="tabpanel">
+    <div class="settings-grid">
+      <div class="field">
+        <label for="mode">模式</label>
         <select id="mode">
           <option value="rule">规则</option>
           <option value="global">全局</option>
           <option value="direct">直连</option>
         </select>
-      </label>
-      <label>final
+      </div>
+      <div class="field">
+        <label for="final">final</label>
         <select id="final">
           <option value="direct">直连</option>
           <option value="proxy">代理</option>
         </select>
-      </label>
-      <label>域名策略
+      </div>
+      <div class="field">
+        <label for="strategy">域名策略</label>
         <select id="strategy">
           <option value="as-is">as-is（不解析）</option>
           <option value="ip-if-non-match">ip-if-non-match（未命中再解析）</option>
         </select>
-      </label>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <span class="hint">global / direct 模式下 final 由模式固定；设置保存后对新连接立即生效。</span>
       <button class="btn primary" id="saveSettings">保存设置</button>
     </div>
-    <p class="muted">global / direct 模式下 final 由模式固定；设置保存后对新连接立即生效。</p>
   </section>
 
-  <section id="tab-geo" class="card" style="display:none">
-    <div class="row">
+  <section id="tab-geo" class="panel" style="display:none" role="tabpanel">
+    <div class="toolbar">
       <button class="btn primary" id="updateGeo">检查并更新</button>
-      <span id="geoState" class="muted"></span>
+      <span id="geoState" class="hint"></span>
     </div>
     <div class="geo-grid">
-      <div class="geo-card" id="geoipCard"></div>
-      <div class="geo-card" id="geositeCard"></div>
+      <div class="geo-block" id="geoipCard"></div>
+      <div class="geo-block" id="geositeCard"></div>
     </div>
   </section>
 </main>
+
 <script>
 "use strict";
 const LF = String.fromCharCode(10);
@@ -156,13 +364,17 @@ function renderRules() {
     const actionOptions = ACTIONS.map(function (a) {
       return "<option value=\"" + a + "\"" + (a === rule.action ? " selected" : "") + ">" + a + "</option>";
     }).join("");
-    tr.innerHTML = "<td>" + (index + 1) + "</td>"
-      + "<td><select data-i=\"" + index + "\" data-f=\"type\">" + typeOptions + "</select></td>"
-      + "<td><input type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\"></td>"
-      + "<td><select data-i=\"" + index + "\" data-f=\"action\">" + actionOptions + "</select></td>"
-      + "<td><button class=\"btn\" data-up=\"" + index + "\">上移</button> "
-      + "<button class=\"btn\" data-down=\"" + index + "\">下移</button> "
-      + "<button class=\"btn danger\" data-del=\"" + index + "\">删除</button></td>";
+    const n = index + 1;
+    const no = n < 10 ? "0" + n : String(n);
+    tr.innerHTML = "<td class=\"idx\">" + no + "</td>"
+      + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"type\" aria-label=\"第 " + n + " 条规则类型\">" + typeOptions + "</select></td>"
+      + "<td><input class=\"rule-input\" type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\" aria-label=\"第 " + n + " 条规则值\"></td>"
+      + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"action\" aria-label=\"第 " + n + " 条规则动作\">" + actionOptions + "</select></td>"
+      + "<td class=\"ops\">"
+      + "<button class=\"icon-btn\" data-up=\"" + index + "\" title=\"上移\" aria-label=\"上移第 " + n + " 条规则\">↑</button>"
+      + "<button class=\"icon-btn\" data-down=\"" + index + "\" title=\"下移\" aria-label=\"下移第 " + n + " 条规则\">↓</button>"
+      + "<button class=\"icon-btn\" data-del=\"" + index + "\" title=\"删除\" aria-label=\"删除第 " + n + " 条规则\">×</button>"
+      + "</td>";
     body.appendChild(tr);
   });
 }
@@ -245,8 +457,12 @@ async function updateGeo() {
 }
 document.querySelectorAll(".tabs button").forEach(function (button) {
   button.addEventListener("click", function () {
-    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.remove("active"); });
+    document.querySelectorAll(".tabs button").forEach(function (b) {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
     button.classList.add("active");
+    button.setAttribute("aria-selected", "true");
     ["rules", "settings", "geo"].forEach(function (tab) {
       document.getElementById("tab-" + tab).style.display = tab === button.dataset.tab ? "block" : "none";
     });

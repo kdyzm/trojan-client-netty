@@ -5,52 +5,171 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>trojan-client 连接监控</title>
 <style>
-  body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-         background: #f5f6f8; margin: 0; color: #1c2733; }
-  header { background: linear-gradient(135deg, #14213d, #1f3a68); color: #fff;
-           padding: 16px 24px; display: flex; align-items: baseline; gap: 16px; }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
-  header span { font-size: 13px; opacity: .8; }
-  header a.nav { color: #cfe0ff; font-size: 13px; text-decoration: none; margin-left: auto; }
-  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
-  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px;
-          overflow: hidden; box-shadow: 0 1px 6px rgba(16,24,40,.08); font-size: 13px; }
-  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e8ebf0; white-space: nowrap; }
-  th { background: #f0f3f8; color: #40536a; font-weight: 600; }
-  tr:last-child td { border-bottom: none; }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
-  .tag-proxy { background: #2f6fed; } .tag-direct { background: #00a368; } .tag-block { background: #d63031; }
-  .empty { text-align: center; color: #5c6b7a; padding: 40px 0; }
-  .up { color: #2f6fed; } .down { color: #00a368; }
+  :root {
+    --paper: #f6f3ec;
+    --ink: #171512;
+    --muted: #6f675a;
+    --rule: #d8d2c4;
+    --rule-soft: #e2dccd;
+    --accent: #b23a2b;
+    --olive: #4b5d52;
+    --serif: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+    --sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: Consolas, "SFMono-Regular", "JetBrains Mono", "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+  header.site { border-bottom: 2px solid var(--ink); }
+  .masthead {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 24px; padding: 20px 0 14px;
+  }
+  .kicker {
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 400; font-size: 30px;
+    line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 0;
+  }
+  .head-meta {
+    display: flex; align-items: baseline; gap: 22px; padding-bottom: 2px;
+  }
+  #status { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .nav-link {
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink); text-decoration: none;
+    border-bottom: 1px solid var(--ink); padding-bottom: 2px;
+  }
+  .nav-link:hover { color: var(--accent); border-color: var(--accent); }
+  main { padding: 22px 0 56px; }
+  .summary {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid var(--rule); border-bottom: 1px solid var(--ink);
+  }
+  .summary > div { padding: 14px 18px 13px; border-right: 1px solid var(--rule); }
+  .summary > div:last-child { border-right: 0; }
+  .summary b {
+    display: block; font-family: var(--serif); font-weight: 400;
+    font-size: 32px; line-height: 1; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .summary span {
+    display: block; margin-top: 7px; font-size: 9px;
+    letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+  }
+  .ledger { margin-top: 26px; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%; min-width: 940px; border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    position: sticky; top: 0; z-index: 1; background: var(--paper);
+    font-size: 9px; font-weight: 400; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--muted); text-align: left;
+    padding: 9px 10px; border-bottom: 1px solid var(--ink); white-space: nowrap;
+  }
+  td {
+    padding: 9px 10px; border-bottom: 1px solid var(--rule-soft);
+    font-size: 12px; white-space: nowrap;
+  }
+  tbody tr:hover td { background: rgba(178, 58, 43, .035); }
+  th:nth-child(n+5), td:nth-child(n+5) { text-align: right; }
   th.sortable { cursor: pointer; user-select: none; }
-  th.sortable:hover { color: #2f6fed; }
-  th.sorted { color: #2f6fed; font-weight: 700; }
-  th.sorted.asc::after { content: " ▲"; }
-  th.sorted.desc::after { content: " ▼"; }
+  th.sortable:hover, th.sorted { color: var(--accent); }
+  th.sorted.asc::after { content: " ↑"; }
+  th.sorted.desc::after { content: " ↓"; }
+  .tag { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; }
+  .tag-proxy { color: var(--accent); }
+  .tag-direct { color: var(--olive); }
+  .tag-block {
+    color: var(--muted);
+    text-decoration: line-through; text-decoration-thickness: 1px;
+  }
+  .up { color: var(--accent); }
+  .down { color: var(--olive); }
+  .empty {
+    display: none; padding: 64px 0 72px; text-align: center;
+    border-bottom: 1px solid var(--ink);
+  }
+  .empty b {
+    display: block; font-family: var(--serif); font-size: 26px;
+    font-weight: 400;
+  }
+  .empty span { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  a:focus-visible, th:focus-visible {
+    outline: 2px solid var(--ink); outline-offset: 3px;
+  }
+  @media (max-width: 860px) {
+    .shell { padding: 0 18px; }
+    .masthead { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .head-meta { width: 100%; justify-content: space-between; }
+    h1 { font-size: 26px; }
+    .summary { grid-template-columns: 1fr 1fr; }
+    .summary > div:nth-child(2) { border-right: 0; }
+    .summary > div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
+    .summary b { font-size: 27px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
-<header><h1>trojan-client 连接监控</h1><span id="status">连接中…</span>
-  <a class="nav" href="/config">规则配置</a></header>
-<main>
-  <table>
-    <thead>
-      <tr>
-        <th class="sortable" data-key="src">来源</th>
-        <th class="sortable" data-key="protocol">协议</th>
-        <th class="sortable" data-key="mode">模式</th>
-        <th class="sortable" data-key="target">目标</th>
-        <th class="sortable" data-key="duration">时长</th>
-        <th class="sortable" data-key="upRate">↑ 速率</th>
-        <th class="sortable" data-key="downRate">↓ 速率</th>
-        <th class="sortable" data-key="upTotal">累计 ↑</th>
-        <th class="sortable" data-key="downTotal">累计 ↓</th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <div id="empty" class="empty" style="display:none">当前没有活跃代理连接</div>
+<header class="site">
+  <div class="shell masthead">
+    <div>
+      <div class="kicker">Trojan Client / Monitor</div>
+      <h1>连接监视</h1>
+    </div>
+    <div class="head-meta">
+      <span id="status">连接中…</span>
+      <a class="nav-link" href="/config">规则配置</a>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="summary" aria-label="连接概览">
+    <div><b id="sumActive">0</b><span>活跃连接</span></div>
+    <div><b id="sumUp">0 B/s</b><span>总上行</span></div>
+    <div><b id="sumDown">0 B/s</b><span>总下行</span></div>
+    <div><b id="sumLongest">—</b><span>最长连接</span></div>
+  </section>
+
+  <section class="ledger">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-key="src" scope="col">来源</th>
+            <th class="sortable" data-key="protocol" scope="col">协议</th>
+            <th class="sortable" data-key="mode" scope="col">模式</th>
+            <th class="sortable" data-key="target" scope="col">目标</th>
+            <th class="sortable" data-key="duration" scope="col">时长</th>
+            <th class="sortable" data-key="upRate" scope="col">↑ 速率</th>
+            <th class="sortable" data-key="downRate" scope="col">↓ 速率</th>
+            <th class="sortable" data-key="upTotal" scope="col">累计 ↑</th>
+            <th class="sortable" data-key="downTotal" scope="col">累计 ↓</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="empty" class="empty">
+      <b>暂无活跃连接</b>
+      <span>浏览器或 Proxifier 产生流量后，这里会实时出现连接。</span>
+    </div>
+  </section>
 </main>
+
 <script>
 "use strict";
 let last = new Map();       // 上轮快照：id -> { t, up, down }
@@ -66,6 +185,7 @@ function fmtBytes(n) {
   return v.toFixed(v >= 100 || u === 0 ? 0 : 1) + " " + units[u];
 }
 function fmtRate(bps) { return bps > 0 ? fmtBytes(bps) + "/s" : "—"; }
+function fmtRateOrZero(bps) { return bps > 0 ? fmtBytes(bps) + "/s" : "0 B/s"; }
 function fmtDuration(ms) {
   const s = Math.floor(ms / 1000);
   if (s < 60) return s + "s";
@@ -142,6 +262,20 @@ function sortRows(rows) {
   return rows;
 }
 
+/** 顶部概览：活跃数、总上行/下行速率、最长连接 */
+function renderSummary(rows) {
+  let up = 0, down = 0, longest = 0;
+  for (const r of rows) {
+    up += r.upRate;
+    down += r.downRate;
+    if (r.duration > longest) longest = r.duration;
+  }
+  document.getElementById("sumActive").textContent = rows.length;
+  document.getElementById("sumUp").textContent = fmtRateOrZero(up);
+  document.getElementById("sumDown").textContent = fmtRateOrZero(down);
+  document.getElementById("sumLongest").textContent = rows.length ? fmtDuration(longest) : "—";
+}
+
 /** 以 lastRows 渲染表格 DOM（排序已完成） */
 function renderRows() {
   const tbody = document.getElementById("rows");
@@ -156,6 +290,7 @@ function renderRows() {
   document.getElementById("empty").style.display = lastRows.length ? "none" : "block";
   document.getElementById("status").textContent =
       lastRows.length + " 个活跃连接 · " + new Date().toLocaleTimeString();
+  renderSummary(lastRows);
 }
 
 /** 设置排序列与方向并即时重排（表头点击触发） */
