@@ -110,7 +110,9 @@ docker build -t trojan-client .
 docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 10810:10810 trojan-client
 ```
 
-镜像工作目录为 `/app`，运行期数据固定读取 `/app/data`（镜像内已设置 `TROJAN_DATA_DIR=/app/data`）。首次使用先在宿主机 `data/` 放好 `config.yml`、`users.properties`、`pac.txt`；镜像内自带三个 `.example` 模板，可用 `docker run --rm -it --entrypoint sh -v "$(pwd)/data:/app/data" trojan-client` 进入容器复制。
+镜像工作目录为 `/app`，运行期数据固定读取 `/app/data`（镜像内已设置 `TROJAN_DATA_DIR=/app/data`）。镜像本身不包含运行期文件或 `.example` 模板，首次使用必须先在宿主机准备好 `data/config.yml`、`data/users.properties`、`data/pac.txt`（可复制仓库根目录的示例文件）再挂载启动；`data/` 为空时容器会打印初始化指引后退出。
+
+> 启动时必须挂载数据目录（`-v <host>/data:/app/data`）。不挂载时数据会写入容器层，`--rm` 后会丢失。
 
 > 旧版按文件挂载的方式（`-v config.yml:/config.yml`、`-v users.properties:/users.properties`）已不再适用，请改为挂载整个 `data/` 目录。
 
