@@ -10,6 +10,12 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.util.CharsetUtil;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -41,5 +47,27 @@ public class BlackListInboundHandlerTest {
         channel.writeInbound(new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/favicon.ico"));
         assertFalse(channel.isOpen());
         channel.finishAndReleaseAll();
+    }
+
+    @Test
+    public void testBlockLogUsesUnifiedFormat() {
+        Logger logger = (Logger) LoggerFactory.getLogger(BlackListInboundHandler.class);
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        EmbeddedChannel channel = new EmbeddedChannel(
+                new BlackListInboundHandler("connect", "blocked.com", 443));
+        try {
+            channel.writeInbound(new DefaultHttpRequest(HttpVersion.HTTP_1_1,
+                    HttpMethod.CONNECT, "blocked.com:443"));
+            assertTrue(appender.list.stream().anyMatch(event ->
+                    "[block][connect] blocked.com:443".equals(event.getFormattedMessage())));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            channel.finishAndReleaseAll();
+        }
     }
 }

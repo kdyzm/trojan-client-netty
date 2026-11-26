@@ -136,10 +136,10 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
             return;
         }
         if (decision == RoutingDecision.BLOCK) {
-            log.info("{} 地址被规则拒绝", host);
             releasePending();
             ctx.pipeline().remove(RelayHandler.class);
-            ctx.pipeline().addLast(new BlackListInboundHandler());
+            ctx.pipeline().addLast(new BlackListInboundHandler(
+                    HttpMethod.CONNECT.equals(method) ? "connect" : "http", host, port));
             ctx.pipeline().remove(HttpProxyInboundHandler.class);
             ctx.pipeline().fireChannelRead(req);
             TrafficCounter counter = ctx.channel().attr(ConnectionTrafficHandler.COUNTER_KEY).get();

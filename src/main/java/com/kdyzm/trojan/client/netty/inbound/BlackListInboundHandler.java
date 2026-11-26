@@ -31,6 +31,22 @@ public class BlackListInboundHandler extends ChannelInboundHandlerAdapter {
     private static final byte[] FALLBACK =
             "<html><body><h1>Access Denied</h1></body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
+    /** 触发拦截的协议：http / connect / socks5，用于统一日志前缀 */
+    private final String protocol;
+    private final String targetHost;
+    private final int targetPort;
+    private boolean blockLogged;
+
+    public BlackListInboundHandler() {
+        this("http", null, -1);
+    }
+
+    public BlackListInboundHandler(String protocol, String targetHost, int targetPort) {
+        this.protocol = protocol;
+        this.targetHost = targetHost;
+        this.targetPort = targetPort;
+    }
+
     private static byte[] loadHtml() {
         return StaticResources.load("/blacklist.html", FALLBACK);
     }
@@ -45,8 +61,14 @@ public class BlackListInboundHandler extends ChannelInboundHandlerAdapter {
             return;
         }
         HttpRequest request = (HttpRequest) msg;
-        log.info("请求方式：{}", request.method().name());
-        log.info("请求uri：{}", request.uri());
+        if (!blockLogged) {
+            blockLogged = true;
+            if (targetHost != null && !targetHost.isEmpty()) {
+                log.info("[block][{}] {}:{}", protocol, targetHost, targetPort);
+            } else {
+                log.info("[block][{}] {}", protocol, request.uri());
+            }
+        }
         if ("/favicon.ico".equalsIgnoreCase(request.uri())) {
             log.info("不处理 /favicon.ico 请求");
             ctx.channel().close();

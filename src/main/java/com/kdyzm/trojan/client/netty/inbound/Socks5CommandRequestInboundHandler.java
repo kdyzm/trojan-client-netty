@@ -70,12 +70,11 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
     private void handleDecision(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
                                 Socks5AddressType socks5AddressType, RoutingDecision decision) {
         if (decision == RoutingDecision.BLOCK) {
-            log.info("{} 地址被规则拒绝", msg.dstAddr());
             //假装连接成功
             DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, socks5AddressType);
             ctx.writeAndFlush(commandResponse);
             ctx.pipeline().addLast("HttpServerCodec", new HttpServerCodec());
-            ctx.pipeline().addLast(new BlackListInboundHandler());
+            ctx.pipeline().addLast(new BlackListInboundHandler("socks5", msg.dstAddr(), msg.dstPort()));
             ctx.pipeline().remove(Socks5CommandRequestInboundHandler.class);
             ctx.pipeline().remove(Socks5CommandRequestDecoder.class);
             //静态链的 relay 需随握手 handler 一并移除，否则黑名单拦截页的数据会被未激活的 relay 释放（Task 3 审查回归发现）
