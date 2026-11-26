@@ -21,6 +21,7 @@ import org.junit.Test;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 
 /**
@@ -59,6 +60,58 @@ public class HttpProxyInboundHandlerTest {
 
         HostPort invalid = HttpProxyInboundHandler.parseHostHeader("example.com:abc");
         assertEquals(-1, invalid.getPort());
+    }
+
+    @Test
+    public void testMissingTargetReturnsBadRequest() {
+        RoutingSettings settings = RoutingSettings.parse("rule", "direct", "as-is",
+                RoutingSettings.defaults());
+        RoutingTable table = new RoutingTable(
+                RuleCompiler.compile(RuleParser.parseAll("DOMAIN,nomatch.com,DIRECT")),
+                settings, GeoData.empty());
+        RuleEngine engine = new RuleEngine(() -> table, null);
+        RelayHandler relay = new RelayHandler();
+        HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
+                engine, new ConfigProperties(), null, relay);
+        EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
+        try {
+            channel.writeInbound(new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
+                    HttpMethod.GET, "/no-host"));
+
+            FullHttpResponse response = channel.readOutbound();
+            assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+            assertEquals("0", response.headers().get(HttpHeaderNames.CONTENT_LENGTH));
+            response.release();
+            assertFalse("无法解析目标时应关闭连接", channel.isOpen());
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    public void testAbsoluteFormWithoutHostStillRoutesByUri() {
+        RoutingSettings settings = RoutingSettings.parse("rule", "direct", "as-is",
+                RoutingSettings.defaults());
+        RoutingTable table = new RoutingTable(
+                RuleCompiler.compile(RuleParser.parseAll("DOMAIN,blocked.com,BLOCK")),
+                settings, GeoData.empty());
+        RuleEngine engine = new RuleEngine(() -> table, null);
+        RelayHandler relay = new RelayHandler();
+        HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
+                engine, new ConfigProperties(), null, relay);
+        EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
+        try {
+            //没有 Host 头，只能从 absolute-form 请求行取目标
+            channel.writeInbound(new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
+                    HttpMethod.GET, "http://blocked.com/"));
+            channel.runPendingTasks();
+
+            assertNull(channel.pipeline().get(RelayHandler.class));
+            org.junit.Assert.assertNotNull(channel.pipeline().get(
+                    com.kdyzm.trojan.client.netty.inbound.BlackListInboundHandler.class));
+        } finally {
+            channel.finishAndReleaseAll();
+        }
     }
 
     @Test

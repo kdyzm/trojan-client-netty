@@ -1,9 +1,11 @@
 package com.kdyzm.trojan.client.netty.inbound.http;
 
 import com.kdyzm.trojan.client.netty.models.HostPort;
+import io.netty.handler.codec.http.HttpMethod;
 import org.junit.Test;
 
 import static com.kdyzm.trojan.client.netty.inbound.http.HttpProxyInboundHandler.parseHostHeader;
+import static com.kdyzm.trojan.client.netty.inbound.http.HttpProxyInboundHandler.resolveTarget;
 import static org.junit.Assert.assertEquals;
 
 /**
@@ -59,5 +61,51 @@ public class HttpProxyHostParserTest {
     public void testNullAndEmpty() {
         assertHostPort(null, "", -1);
         assertHostPort("", "", -1);
+    }
+
+    private void assertTarget(HttpMethod method, String uri, String hostHeader, String host, int port) {
+        HostPort hp = resolveTarget(method, uri, hostHeader);
+        assertEquals(host, hp.getHost());
+        assertEquals(port, hp.getPort());
+    }
+
+    @Test
+    public void testAbsoluteFormWithoutHostHeader() {
+        assertTarget(HttpMethod.GET, "http://www.google.com/", null, "www.google.com", -1);
+        assertTarget(HttpMethod.GET, "http://www.google.com:8080/a?b=1", null, "www.google.com", 8080);
+    }
+
+    @Test
+    public void testAbsoluteFormIpv6() {
+        HostPort hp = resolveTarget(HttpMethod.GET, "http://[::1]:8080/x", null);
+        assertEquals("::1", hp.getHost());
+        assertEquals(8080, hp.getPort());
+    }
+
+    @Test
+    public void testAbsoluteFormWinsOverHostHeader() {
+        assertTarget(HttpMethod.GET, "http://target.example/", "other.example:81", "target.example", -1);
+    }
+
+    @Test
+    public void testOriginFormFallsBackToHostHeader() {
+        assertTarget(HttpMethod.GET, "/path?q=1", "example.com:81", "example.com", 81);
+    }
+
+    @Test
+    public void testConnectUsesAuthorityForm() {
+        assertTarget(HttpMethod.CONNECT, "www.google.com:443", null, "www.google.com", 443);
+        assertTarget(HttpMethod.CONNECT, "[::1]:8443", null, "::1", 8443);
+    }
+
+    @Test
+    public void testConnectFallsBackToHostHeader() {
+        assertTarget(HttpMethod.CONNECT, null, "www.google.com:443", "www.google.com", 443);
+    }
+
+    @Test
+    public void testMissingTargetYieldsEmptyHost() {
+        assertTarget(HttpMethod.GET, "/no-host", null, "", -1);
+        assertTarget(HttpMethod.GET, "http://[bad/x", null, "", -1);
     }
 }

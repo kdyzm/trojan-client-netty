@@ -93,9 +93,17 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
 
     private void handleFirstRequest(ChannelHandlerContext ctx, HttpRequest req) {
         HttpMethod method = req.method();
-        HostPort hostPort = parseHostHeader(req.headers().get("Host"));
-        final String host = hostPort.getHost();
-        int parsedPort = hostPort.getPort();
+        HostPort target = resolveTarget(method, req.uri(), req.headers().get("Host"));
+        if (target.getHost().isEmpty()) {
+            //没有可用目标时不要拿空 host 去连 trojan，直接拒绝并留下原始请求行便于定位客户端
+            log.warn("无法从请求中解析目标，已返回 400: method={}, uri={}",
+                    method, brief(req.uri()));
+            ctx.writeAndFlush(badRequestResponse(req.protocolVersion()))
+                    .addListener(ChannelFutureListener.CLOSE);
+            return;
+        }
+        final String host = target.getHost();
+        int parsedPort = target.getPort();
         final int port;
         if (method.equals(HttpMethod.CONNECT)) {
             port = parsedPort == -1 ? 443 : parsedPort;
@@ -354,6 +362,69 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
      */
     static FullHttpResponse badGatewayResponse(HttpVersion version) {
         DefaultFullHttpResponse resp = new DefaultFullHttpResponse(version, HttpResponseStatus.BAD_GATEWAY);
+        resp.headers().set(HttpHeaderNames.CONTENT_LENGTH, 0);
+        return resp;
+    }
+
+    /**
+     * 解析请求目标：优先请求行（CONNECT 的 authority-form 或普通请求的 absolute-form），
+     * Host 头仅作回退。代理按 RFC 7230 应以 absolute-form 请求行为准。
+     *
+     * @param method     请求方法
+     * @param uri        请求行中的 request-target
+     * @param hostHeader Host 头原始值（可为 null）
+     * @return host 为空表示无法确定目标，由调用方返回 400
+     */
+    static HostPort resolveTarget(HttpMethod method, String uri, String hostHeader) {
+        if (HttpMethod.CONNECT.equals(method)) {
+            HostPort absolute = parseAbsoluteForm(uri);
+            if (absolute != null) {
+                return absolute;
+            }
+            HostPort authority = parseHostHeader(uri);
+            if (!authority.getHost().isEmpty()) {
+                return authority;
+            }
+            return parseHostHeader(hostHeader);
+        }
+        HostPort absolute = parseAbsoluteForm(uri);
+        return absolute != null ? absolute : parseHostHeader(hostHeader);
+    }
+
+    /** 解析 absolute-form 请求行（http://host[:port]/path）；非 absolute-form 返回 null */
+    private static HostPort parseAbsoluteForm(String uri) {
+        if (uri == null || uri.isEmpty()) {
+            return null;
+        }
+        try {
+            java.net.URI parsed = new java.net.URI(uri);
+            String authority = parsed.getRawAuthority();
+            if (authority == null || authority.isEmpty()) {
+                return null;
+            }
+            int at = authority.lastIndexOf('@');
+            if (at >= 0) {
+                authority = authority.substring(at + 1);
+            }
+            HostPort hostPort = parseHostHeader(authority);
+            return hostPort.getHost().isEmpty() ? null : hostPort;
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+    }
+
+    private static String brief(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= 200 ? value : value.substring(0, 200) + "…";
+    }
+
+    /**
+     * 构造 400 Bad Request 响应：请求行与 Host 都无法给出目标时使用
+     */
+    static FullHttpResponse badRequestResponse(HttpVersion version) {
+        DefaultFullHttpResponse resp = new DefaultFullHttpResponse(version, HttpResponseStatus.BAD_REQUEST);
         resp.headers().set(HttpHeaderNames.CONTENT_LENGTH, 0);
         return resp;
     }
