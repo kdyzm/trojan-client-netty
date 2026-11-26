@@ -239,6 +239,45 @@ public class GeoManagerTest {
         }
     }
 
+    @Test
+    public void testRelativePathsResolveToDataDirAndLegacyMetaStillReadable() throws Exception {
+        ConfigProperties props = new ConfigProperties();
+        props.setGeoipPath("./geoip.dat");
+        props.setGeositePath("./geosite.dat");
+        props.setGeoipUrl("https://example.test/geoip.dat");
+        props.setGeositeUrl("https://example.test/geosite.dat");
+        props.setGeoUpdateIntervalHours(0);
+        props.setGeoDownloadTimeoutMillis(2000);
+
+        File data = tempFolder.newFolder("data");
+        Files.write(new File(data, "geoip.dat").toPath(), geoIpData());
+        Files.write(new File(data, "geosite.dat").toPath(), geoSiteData());
+        Properties oldMeta = new Properties();
+        oldMeta.setProperty("C:\\old-root\\.\\geoip.dat.downloadedAt", "123");
+        oldMeta.setProperty("C:\\old-root\\.\\geoip.dat.sha256", "abc123");
+        try (java.io.OutputStream out = Files.newOutputStream(new File(data, "geo-meta.properties").toPath())) {
+            oldMeta.store(out, "old layout");
+        }
+
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> {
+            throw new IOException("不应触发下载");
+        };
+        GeoManager manager = new GeoManager(props,
+                new DataPaths(props, data.getAbsolutePath()), registry, executor, downloader);
+        try {
+            manager.initialize();
+            GeoStatus status = manager.status();
+            assertEquals("./geoip.dat", status.getGeoip().getPath());
+            assertEquals(123L, status.getGeoip().getDownloadedAtMillis());
+            assertEquals("abc123", status.getGeoip().getSha256());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
     private void waitUntilIdle(GeoManager manager) throws Exception {
         long deadline = System.currentTimeMillis() + 5000;
         while (manager.status().isUpdateRunning() && System.currentTimeMillis() < deadline) {

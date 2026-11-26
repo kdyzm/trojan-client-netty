@@ -137,8 +137,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         Set<String> missingSites = new LinkedHashSet<>(current.referencedGeoSiteCodes());
         missingSites.removeAll(current.getGeoData().siteCodes());
         return new GeoStatus(updating.get(), lastError, lastSuccessMillis,
-                fileStatus(dataPaths.geoipFile(), properties.getGeoipUrl()),
-                fileStatus(dataPaths.geositeFile(), properties.getGeositeUrl()),
+                fileStatus(properties.getGeoipPath(), dataPaths.geoipFile(), properties.getGeoipUrl()),
+                fileStatus(properties.getGeositePath(), dataPaths.geositeFile(), properties.getGeositeUrl()),
                 Collections.unmodifiableSet(missingIps), Collections.unmodifiableSet(missingSites));
     }
 
@@ -168,13 +168,12 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         return new GeoData(sites, ips);
     }
 
-    private GeoFileStatus fileStatus(Path path, String url) {
+    private GeoFileStatus fileStatus(String displayPath, Path path, String url) {
         boolean exists = Files.exists(path);
-        String key = path.toAbsolutePath().toString();
         long downloadedAt = 0L;
         String sha = null;
         synchronized (meta) {
-            String at = meta.getProperty(key + ".downloadedAt");
+            String at = metaValue(path, "downloadedAt");
             if (at != null) {
                 try {
                     downloadedAt = Long.parseLong(at);
@@ -182,10 +181,29 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
                     downloadedAt = 0L;
                 }
             }
-            sha = meta.getProperty(key + ".sha256");
+            sha = metaValue(path, "sha256");
         }
-        return new GeoFileStatus(path.toString(), url, exists,
+        return new GeoFileStatus(displayPath, url, exists,
                 exists ? path.toFile().length() : 0L, downloadedAt, sha);
+    }
+
+    /**
+     * 优先按新绝对路径键读取；找不到时按文件名后缀兼容旧绝对路径键，
+     * 避免数据目录迁移后导致下载时间/SHA-256 显示丢失。
+     */
+    private String metaValue(Path path, String field) {
+        String key = path.toAbsolutePath() + "." + field;
+        String value = meta.getProperty(key);
+        if (value != null) {
+            return value;
+        }
+        String suffix = path.getFileName() + "." + field;
+        for (String propertyName : meta.stringPropertyNames()) {
+            if (propertyName.endsWith("/" + suffix) || propertyName.endsWith("\\" + suffix)) {
+                return meta.getProperty(propertyName);
+            }
+        }
+        return null;
     }
 
     /**

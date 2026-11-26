@@ -1,7 +1,9 @@
 package com.kdyzm.trojan.client.netty.bootstrap;
 
 import java.io.File;
+import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -62,18 +64,36 @@ public final class DataDirectory {
 
     /** 生产入口：解析、校验、写系统属性；失败时以非零码退出。 */
     public static void bootstrap() {
-        Resolution resolution = resolve(System.getProperty(DATA_DIR_PROPERTY),
-                System.getenv(DATA_DIR_ENV), DEFAULT_DIR, new File("."));
+        int code = run(System.getProperty(DATA_DIR_PROPERTY), System.getenv(DATA_DIR_ENV),
+                DEFAULT_DIR, new File("."), System.err);
+        if (code != 0) {
+            System.exit(code);
+        }
+    }
+
+    /** 可测试入口：不调用 System.exit，返回退出码；副作用（写系统属性、告警）照常执行。 */
+    static int run(String explicit, String env, String defaultDir, File cwd, PrintStream err) {
+        Resolution resolution;
+        try {
+            resolution = resolve(explicit, env, defaultDir, cwd);
+        } catch (InvalidPathException e) {
+            err.println("[启动失败] 数据目录路径非法：" + firstConfigured(explicit, env, defaultDir)
+                    + "（" + e.getReason() + "）");
+            return 1;
+        }
         if (resolution.getStatus() != Status.READY) {
-            System.err.println(describe(resolution));
-            System.exit(1);
-            return;
+            err.println(describe(resolution));
+            return 1;
         }
         System.setProperty(DATA_DIR_PROPERTY, resolution.getDataDir().toString());
         if (!resolution.getLegacyEntries().isEmpty()) {
-            System.err.println("[警告] 检测到根目录旧文件，已按数据目录 " + resolution.getDataDir()
+            err.println("[警告] 检测到根目录旧文件，已按数据目录 " + resolution.getDataDir()
                     + " 运行，以下旧文件被忽略：" + String.join(", ", resolution.getLegacyEntries()));
         }
+        if (new File(cwd, "blacklist.html").isFile()) {
+            err.println("[警告] 根目录 blacklist.html 已不再生效，黑名单页面已内置在 jar 中；如需定制请反馈。");
+        }
+        return 0;
     }
 
     public static Resolution resolve(String explicit, String env, String defaultDir, File cwd) {
@@ -84,7 +104,8 @@ public final class DataDirectory {
             dataDir = base.resolve(configured);
         }
         dataDir = dataDir.toAbsolutePath().normalize();
-        List<String> legacy = legacyEntries(base);
+        //数据目录就是工作目录时，这些文件正是当前生效的数据，不能提示“被忽略/待迁移”
+        List<String> legacy = dataDir.equals(base) ? Collections.emptyList() : legacyEntries(base);
 
         if (Files.exists(dataDir) && !Files.isDirectory(dataDir)) {
             return new Resolution(Status.INVALID_DIR, dataDir, legacy);
@@ -161,5 +182,9 @@ public final class DataDirectory {
 
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private static String firstConfigured(String explicit, String env, String defaultDir) {
+        return isBlank(explicit) ? (isBlank(env) ? defaultDir : env) : explicit;
     }
 }

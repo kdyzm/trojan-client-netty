@@ -47,12 +47,32 @@ java -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
 
 > 发布时把 `target/trojan-client-*.jar` 与三个 `.example` 复制到同一目录，之后所有命令都基于该目录执行。
 
+PowerShell：
+
+```powershell
+New-Item -ItemType Directory -Force data | Out-Null
+Copy-Item config.example.yml data/config.yml
+Copy-Item users.properties.example data/users.properties
+Copy-Item pac.txt.example data/pac.txt
+# 编辑 data/config.yml 填写 trojan.server.host / password
+java -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
+```
+
+`config.yml` 与 `users.properties` 含密码，Linux/多用户主机建议限制权限：
+
+```bash
+chmod 700 data
+chmod 600 data/config.yml data/users.properties
+```
+
 数据目录默认是启动目录下的 `data/`（v7.1 起全部运行期文件都放在这里），可通过以下任一方式覆盖（优先级从高到低）：
 
 ```bash
 java -Dtrojan.data.dir=/opt/trojan/data -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
 TROJAN_DATA_DIR=/opt/trojan/data java -jar target/trojan-client-netty-1.0-SNAPSHOT.jar
 ```
+
+PowerShell 环境变量写法：`$env:TROJAN_DATA_DIR = 'D:\trojan\data'`，随后正常 `java -jar ...`。
 
 使用自定义数据目录时，把下文所有 `data` 替换成实际目录（程序启动报错时会打印解析后的绝对路径与可直接执行的命令）。
 
@@ -91,6 +111,8 @@ docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 1081
 ```
 
 镜像工作目录为 `/app`，运行期数据固定读取 `/app/data`（镜像内已设置 `TROJAN_DATA_DIR=/app/data`）。首次使用先在宿主机 `data/` 放好 `config.yml`、`users.properties`、`pac.txt`；镜像内自带三个 `.example` 模板，可用 `docker run --rm -it --entrypoint sh -v "$(pwd)/data:/app/data" trojan-client` 进入容器复制。
+
+> 旧版按文件挂载的方式（`-v config.yml:/config.yml`、`-v users.properties:/users.properties`）已不再适用，请改为挂载整个 `data/` 目录。
 
 > 容器内管理页默认绑定 `127.0.0.1`，要让宿主机通过 `-p 10810:10810` 访问，需要把 `data/config.yml` 的 `monitor.host` 改为 `0.0.0.0`。该端口没有账号认证，暴露后同网络任何人都能修改规则；不需要管理页时请去掉 `-p 10810:10810`。
 
