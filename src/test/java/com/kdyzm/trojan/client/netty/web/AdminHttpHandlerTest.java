@@ -177,6 +177,18 @@ public class AdminHttpHandlerTest {
     }
 
     @Test
+    public void testGeoCodesApiReturnsCodeArrays() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse response = request(fixture.handler, get("/api/geo/codes"));
+        assertEquals(HttpResponseStatus.OK, response.status());
+        String json = response.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"geoip\":[]"));
+        assertTrue(json.contains("\"geosite\":[]"));
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
     public void testStatusAndGeoUpdate() throws Exception {
         Fixture fixture = new Fixture(tempFolder.getRoot());
         FullHttpResponse status = request(fixture.handler, get("/api/status"));

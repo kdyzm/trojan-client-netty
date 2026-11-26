@@ -193,10 +193,129 @@
     overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0;
   }
 
+  .help-dialog {
+    width: min(980px, 94vw);
+    max-height: 86vh;
+    padding: 0;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .help-dialog::backdrop { background: rgba(23, 21, 18, .55); }
+  .help-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 13px 18px; border-bottom: 2px solid var(--ink);
+  }
+  .help-kicker {
+    font-size: 10px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .help-title {
+    font-family: var(--serif); font-size: 22px; font-weight: 400;
+    margin-top: 2px;
+  }
+  .help-close {
+    appearance: none; border: 0; background: transparent;
+    font-family: var(--mono); font-size: 22px; line-height: 1;
+    color: var(--muted); cursor: pointer; padding: 4px 8px;
+  }
+  .help-close:hover { color: var(--accent); }
+  .help-layout {
+    display: grid; grid-template-columns: 220px minmax(0, 1fr);
+    height: calc(86vh - 64px); min-height: 420px;
+  }
+  .help-side {
+    border-right: 1px solid var(--rule); overflow-y: auto; padding: 12px 0;
+  }
+  .help-group {
+    padding: 10px 16px 5px; font-size: 10px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .help-nav {
+    display: block; width: 100%; text-align: left; border: 0;
+    border-left: 2px solid transparent; background: transparent;
+    padding: 7px 16px; font-family: var(--mono); font-size: 11px;
+    color: var(--muted); cursor: pointer;
+  }
+  .help-nav:hover { color: var(--ink); background: rgba(23, 21, 18, .04); }
+  .help-nav.active {
+    color: var(--accent); border-left-color: var(--accent);
+    background: rgba(178, 58, 43, .06);
+  }
+  .help-content { overflow-y: auto; padding: 20px 24px 28px; }
+  .help-entry h3 {
+    font-family: var(--serif); font-size: 22px; font-weight: 400;
+    margin: 0 0 4px;
+  }
+  .help-entry p {
+    font-size: 13px; color: var(--ink); margin: 0 0 10px; max-width: 70ch;
+  }
+  .help-entry .help-syntax {
+    font-family: var(--mono); font-size: 12px; color: var(--accent);
+    margin: 0 0 12px;
+  }
+  .help-code {
+    display: block; font-family: var(--mono); font-size: 12px;
+    background: #ebe6da; border-left: 2px solid var(--accent);
+    padding: 8px 10px; margin: 10px 0; white-space: pre-wrap;
+  }
+  .help-example { font-size: 12px; color: var(--muted); margin: 2px 0; }
+  .help-example b { color: var(--olive); font-weight: 400; }
+  .help-note {
+    border-top: 1px solid var(--rule); padding-top: 10px;
+    margin-top: 16px; font-size: 12px; color: var(--muted);
+  }
+  .help-codes {
+    border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 12px;
+  }
+  .help-codes-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 7px;
+  }
+  .help-code-count { font-family: var(--mono); font-size: 10px; letter-spacing: 0; text-transform: none; }
+  .help-code-search {
+    width: 100%; border: 1px solid var(--rule); background: transparent;
+    font-family: var(--mono); font-size: 12px; padding: 6px 8px; margin-bottom: 8px;
+  }
+  .help-code-search:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--rule);
+  }
+  .help-code-head, .help-code-row {
+    display: grid; grid-template-columns: minmax(90px, 1.1fr) minmax(120px, 1.6fr) 64px 48px;
+    gap: 8px; align-items: center;
+  }
+  .help-code-head {
+    position: sticky; top: 0; z-index: 1;
+    font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); padding: 4px 5px; border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .help-code-list { max-height: 230px; overflow-y: auto; }
+  .help-code-row {
+    width: 100%; border: 0; border-bottom: 1px solid var(--rule-soft);
+    background: transparent; text-align: left; color: var(--ink);
+    font-family: var(--mono); font-size: 11px; padding: 5px;
+    cursor: pointer;
+  }
+  .help-code-row:hover { background: rgba(178, 58, 43, .06); color: var(--accent); }
+  .help-code-row .code { overflow-wrap: anywhere; }
+  .help-code-row .desc { font-family: var(--sans); font-size: 12px; color: var(--ink); }
+  .help-code-row .desc.muted { color: var(--muted); }
+  .help-code-row .count { text-align: right; color: var(--muted); font-size: 10px; }
+  .help-code-row .copy { text-align: right; color: var(--muted); font-size: 10px; }
+  .help-code-row.copied .copy { color: var(--olive); }
+  .help-code-empty { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  body.modal-open { overflow: hidden; }
+
   .btn:focus-visible, .icon-btn:focus-visible,
-  .tabs button:focus-visible, .nav-link:focus-visible {
+  .tabs button:focus-visible, .nav-link:focus-visible,
+  .help-nav:focus-visible, .help-close:focus-visible {
     outline: 2px solid var(--ink); outline-offset: 3px;
   }
+  .help-close:focus-visible { outline-color: var(--accent); outline-offset: 2px; }
 
   @media (max-width: 900px) {
     .shell { padding: 0 18px; }
@@ -214,6 +333,35 @@
     .btn { flex: 1; text-align: center; }
     .batch-foot { flex-direction: column; align-items: flex-start; }
     .rule-table { min-width: 720px; }
+  }
+  @media (max-width: 900px) {
+    .help-layout {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
+      height: calc(86vh - 64px);
+    }
+    .help-side {
+      display: flex; align-items: center;
+      max-height: 46px; overflow-x: auto; overflow-y: hidden;
+      border-right: 0; border-bottom: 1px solid var(--rule);
+      padding: 0; white-space: nowrap;
+    }
+    .help-group { display: none; }
+    .help-nav {
+      width: auto; flex: 0 0 auto; border-left: 0;
+      border-bottom: 2px solid transparent; padding: 10px 12px;
+    }
+    .help-nav.active {
+      border-left-color: transparent; border-bottom-color: var(--accent);
+    }
+    .help-content { padding: 16px 18px 24px; }
+  }
+  @media (max-width: 640px) {
+    .help-dialog { width: 96vw; max-height: 92vh; }
+    .help-title { font-size: 20px; }
+    .help-entry h3 { font-size: 20px; }
+    .help-code-head, .help-code-row { grid-template-columns: 84px 1fr 40px; }
+    .help-code-head span:nth-child(3), .help-code-row .count { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
@@ -252,6 +400,7 @@
     <div class="toolbar">
       <span class="hint">按列表顺序匹配 · 首条命中即生效</span>
       <div class="actions">
+        <button class="btn" id="ruleHelpOpen">规则说明</button>
         <button class="btn" id="addRule">新增一行</button>
         <button class="btn primary" id="saveRules">保存规则</button>
       </div>
@@ -322,6 +471,156 @@
     </div>
   </section>
 </main>
+
+<dialog id="ruleHelp" class="help-dialog" aria-labelledby="ruleHelpTitle">
+  <div class="help-head">
+    <div>
+      <div class="help-kicker">Rules / Manual</div>
+      <div class="help-title" id="ruleHelpTitle">规则说明</div>
+    </div>
+    <button class="help-close" id="ruleHelpClose" type="button" aria-label="关闭规则说明">×</button>
+  </div>
+  <div class="help-layout">
+    <nav class="help-side" aria-label="规则说明目录">
+      <div class="help-group">基础</div>
+      <button class="help-nav active" data-help="format" type="button" aria-current="true">规则格式</button>
+      <button class="help-nav" data-help="order" type="button">匹配顺序</button>
+      <button class="help-nav" data-help="actions" type="button">动作</button>
+      <button class="help-nav" data-help="modes" type="button">模式与 final</button>
+      <button class="help-nav" data-help="geo" type="button">Geo 数据前提</button>
+      <div class="help-group">类型</div>
+      <button class="help-nav" data-help="domain" type="button">DOMAIN</button>
+      <button class="help-nav" data-help="suffix" type="button">DOMAIN-SUFFIX</button>
+      <button class="help-nav" data-help="keyword" type="button">DOMAIN-KEYWORD</button>
+      <button class="help-nav" data-help="regex" type="button">DOMAIN-REGEX</button>
+      <button class="help-nav" data-help="ip-cidr" type="button">IP-CIDR</button>
+      <button class="help-nav" data-help="ip-cidr6" type="button">IP-CIDR6</button>
+      <button class="help-nav" data-help="geoip" type="button">GEOIP</button>
+      <button class="help-nav" data-help="geosite" type="button">GEOSITE</button>
+    </nav>
+    <div class="help-content">
+      <article class="help-entry" data-entry="format">
+        <h3>规则格式</h3>
+        <p class="help-syntax">TYPE,VALUE,ACTION</p>
+        <p>每行一条规则，逗号分隔。类型与动作不区分大小写；值可以包含逗号（例如正则量词），程序按第一个和最后一个逗号切分。</p>
+        <code class="help-code">DOMAIN-SUFFIX,google.com,PROXY</code>
+        <p class="help-example"><b>提示</b> 以 # 开头的行和空行会被忽略；保存时会校验类型、动作、CIDR 与正则。</p>
+      </article>
+
+      <article class="help-entry" data-entry="order" hidden>
+        <h3>匹配顺序</h3>
+        <p>规则按列表从上到下匹配，首条命中即生效。域名与 GEOSITE 规则先匹配；未命中且 domainStrategy=ip-if-non-match 时，再解析域名并匹配 IP-CIDR / GEOIP。</p>
+        <code class="help-code">GEOIP,cn,DIRECT
+DOMAIN-SUFFIX,google.com,PROXY</code>
+        <p class="help-example">两条都可能命中时，先出现的规则生效；需要更具体的例外时，把它上移。</p>
+      </article>
+
+      <article class="help-entry" data-entry="actions" hidden>
+        <h3>动作</h3>
+        <p><b>PROXY</b> 走 trojan 代理；<b>DIRECT</b> 直连；<b>BLOCK</b> 拒绝访问。</p>
+        <p class="help-example">BLOCK 对 HTTP 请求返回提示页，对其他协议直接拒绝连接。</p>
+        <p class="help-example">动作与规则类型无关，同一个域名可以配置为任意一种动作。</p>
+      </article>
+
+      <article class="help-entry" data-entry="modes" hidden>
+        <h3>模式与 final</h3>
+        <p><b>规则模式（rule）</b>：规则全量生效，未命中走 final。</p>
+        <p><b>全局模式（global）</b>：规则全量生效，未命中一律代理，final 不生效。</p>
+        <p><b>直连模式（direct）</b>：只保留 BLOCK 规则，其余一律直连。</p>
+        <p class="help-example">final 只能在规则模式下配置；pac 是 rule 的兼容别名。</p>
+      </article>
+
+      <article class="help-entry" data-entry="geo" hidden>
+        <h3>Geo 数据前提</h3>
+        <p>GEOIP 与 GEOSITE 依赖 geoip.dat / geosite.dat。请在“Geo 数据”页签检查或更新；缺失的分类会显示为惰性规则，暂时不参与匹配。</p>
+        <p class="help-example">目标是域名时，GEOIP / IP-CIDR 只有在 domainStrategy=ip-if-non-match 且域名规则未命中时，才会解析并匹配。</p>
+      </article>
+
+      <article class="help-entry" data-entry="domain" hidden>
+        <h3>DOMAIN</h3>
+        <p class="help-syntax">DOMAIN,VALUE,ACTION</p>
+        <p>完整域名精确匹配，不包含子域。</p>
+        <code class="help-code">DOMAIN,www.google.com,PROXY</code>
+        <p class="help-example">命中：www.google.com</p>
+        <p class="help-example">不命中：google.com、mail.google.com</p>
+      </article>
+
+      <article class="help-entry" data-entry="suffix" hidden>
+        <h3>DOMAIN-SUFFIX</h3>
+        <p class="help-syntax">DOMAIN-SUFFIX,VALUE,ACTION</p>
+        <p>匹配域名本身及其所有子域，带点边界，不会把 evilgoogle.com 当成 google.com。</p>
+        <code class="help-code">DOMAIN-SUFFIX,google.com,PROXY</code>
+        <p class="help-example">命中：google.com、www.google.com、mail.google.com</p>
+        <p class="help-example">不命中：evilgoogle.com</p>
+      </article>
+
+      <article class="help-entry" data-entry="keyword" hidden>
+        <h3>DOMAIN-KEYWORD</h3>
+        <p class="help-syntax">DOMAIN-KEYWORD,VALUE,ACTION</p>
+        <p>目标域名包含该子串即命中。范围较宽，建议放在更精确的规则之后。</p>
+        <code class="help-code">DOMAIN-KEYWORD,google,PROXY</code>
+        <p class="help-example">命中：googleapis.com、mygoogle.example；不命中：example.com</p>
+      </article>
+
+      <article class="help-entry" data-entry="regex" hidden>
+        <h3>DOMAIN-REGEX</h3>
+        <p class="help-syntax">DOMAIN-REGEX,VALUE,ACTION</p>
+        <p>Java 正则，按完整域名匹配，忽略大小写；保存时会校验正则合法性。</p>
+        <code class="help-code">DOMAIN-REGEX,^.*[.]cn$,DIRECT</code>
+        <p class="help-example">命中：www.example.cn；不命中：example.com</p>
+      </article>
+
+      <article class="help-entry" data-entry="ip-cidr" hidden>
+        <h3>IP-CIDR</h3>
+        <p class="help-syntax">IP-CIDR,VALUE,ACTION</p>
+        <p>目标为 IPv4 字面量时直接匹配；目标为域名时，只有 ip-if-non-match 解析后才会匹配。</p>
+        <code class="help-code">IP-CIDR,192.168.0.0/16,DIRECT
+IP-CIDR,10.0.0.0/8,DIRECT</code>
+      </article>
+
+      <article class="help-entry" data-entry="ip-cidr6" hidden>
+        <h3>IP-CIDR6</h3>
+        <p class="help-syntax">IP-CIDR6,VALUE,ACTION</p>
+        <p>IPv6 网段匹配，规则方式与 IP-CIDR 相同。</p>
+        <code class="help-code">IP-CIDR6,2001:db8::/32,DIRECT</code>
+        <p class="help-example">目标是域名时同样需要 ip-if-non-match 才会解析出 IPv6 地址。</p>
+      </article>
+
+      <article class="help-entry" data-entry="geoip" hidden>
+        <h3>GEOIP</h3>
+        <p class="help-syntax">GEOIP,CODE,ACTION</p>
+        <p>按目标 IP 所属国家/地区码匹配，数据来自 geoip.dat。</p>
+        <code class="help-code">GEOIP,cn,DIRECT</code>
+        <p class="help-note">域名目标需要 ip-if-non-match 才会解析出 IP；否则 GEOIP 只对 IP 目标生效。</p>
+        <div class="help-codes" data-code-kind="geoip">
+          <div class="help-codes-head"><span>可用 code</span><span class="help-code-count" data-code-count>—</span></div>
+          <input class="help-code-search" type="search" placeholder="搜索 code 或释义" aria-label="搜索 GEOIP code">
+          <div class="help-code-list" data-code-list role="list">
+            <div class="help-code-head" aria-hidden="true"><span>CODE</span><span>释义</span><span>数量</span><span>操作</span></div>
+          </div>
+          <p class="help-code-empty" data-code-empty hidden></p>
+        </div>
+      </article>
+
+      <article class="help-entry" data-entry="geosite" hidden>
+        <h3>GEOSITE</h3>
+        <p class="help-syntax">GEOSITE,CODE,ACTION</p>
+        <p>按 geosite.dat 中的域名分类匹配，常见分类如 cn、category-ads-all。</p>
+        <code class="help-code">GEOSITE,category-ads-all,BLOCK
+GEOSITE,cn,DIRECT</code>
+        <p class="help-note">分类不存在时会显示在 Geo 页签的“缺失分类”中，规则暂时不生效。</p>
+        <div class="help-codes" data-code-kind="geosite">
+          <div class="help-codes-head"><span>可用 code</span><span class="help-code-count" data-code-count>—</span></div>
+          <input class="help-code-search" type="search" placeholder="搜索 code 或释义" aria-label="搜索 GEOSITE code">
+          <div class="help-code-list" data-code-list role="list">
+            <div class="help-code-head" aria-hidden="true"><span>CODE</span><span>释义</span><span>数量</span><span>操作</span></div>
+          </div>
+          <p class="help-code-empty" data-code-empty hidden></p>
+        </div>
+      </article>
+    </div>
+  </div>
+</dialog>
 
 <script>
 "use strict";
@@ -433,7 +732,8 @@ function fileCard(title, file) {
 async function loadStatus() {
   const response = await fetch("/api/status");
   const data = await response.json();
-  document.getElementById("geoipCard").innerHTML = fileCard("geoip.dat", data.geo.geoip);
+  document.getElementById("geoipCard").innerHTML = fileCard("geoip.dat", data.geo.geoip)
+    + "<div class=\"kv\"><span>缺失分类</span><span>" + esc((data.geo.missingGeoipCodes || []).join(", ") || "无") + "</span></div>";
   document.getElementById("geositeCard").innerHTML = fileCard("geosite.dat", data.geo.geosite)
     + "<div class=\"kv\"><span>缺失分类</span><span>" + esc((data.geo.missingGeositeCodes || []).join(", ") || "无") + "</span></div>";
   document.getElementById("geoState").textContent = data.geo.updateRunning
@@ -521,6 +821,281 @@ document.getElementById("mode").addEventListener("change", function () {
   document.getElementById("final").disabled = this.value !== "rule";
 });
 document.getElementById("updateGeo").addEventListener("click", updateGeo);
+
+const GEOIP_SPECIAL_NAMES = { private: "私有地址", lan: "局域网", local: "本地地址" };
+const GEOSITE_DESCRIPTIONS = {
+  "cn": "中国大陆域名",
+  "geolocation-!cn": "非中国大陆域名",
+  "category-ads-all": "广告与追踪拦截",
+  "category-ads": "广告域名",
+  "category-games": "游戏平台",
+  "category-media": "流媒体",
+  "category-porn": "成人内容",
+  "category-social": "社交媒体",
+  "category-tech": "科技服务",
+  "category-scholar": "学术与科研",
+  "category-education": "教育",
+  "category-entertainment": "娱乐",
+  "category-news": "新闻",
+  "category-shopping": "购物",
+  "category-travel": "旅行",
+  "category-finance": "金融",
+  "category-gov": "政府",
+  "google": "Google 服务",
+  "youtube": "YouTube",
+  "netflix": "Netflix",
+  "telegram": "Telegram",
+  "twitter": "Twitter / X",
+  "facebook": "Facebook",
+  "github": "GitHub",
+  "spotify": "Spotify",
+  "openai": "OpenAI",
+  "apple": "Apple 服务",
+  "microsoft": "Microsoft 服务",
+  "amazon": "Amazon 服务",
+  "cloudflare": "Cloudflare",
+  "bilibili": "哔哩哔哩",
+  "tiktok": "TikTok",
+  "steam": "Steam",
+  "paypal": "PayPal",
+  "bahamut": "巴哈姆特"
+};
+let regionNames = null;
+try {
+  if (typeof Intl !== "undefined" && Intl.DisplayNames) {
+    regionNames = new Intl.DisplayNames(["zh-CN"], { type: "region" });
+  }
+} catch (e) {
+  regionNames = null;
+}
+let geoCodes = null;
+let geoCodesLoading = false;
+let geoCodesError = null;
+
+function geoCodeDescription(kind, code) {
+  if (kind === "geoip") {
+    if (GEOIP_SPECIAL_NAMES[code]) {
+      return GEOIP_SPECIAL_NAMES[code];
+    }
+    if (regionNames) {
+      try {
+        const name = regionNames.of(code.toUpperCase());
+        if (name && name !== code.toUpperCase()) {
+          return name;
+        }
+      } catch (e) {
+        // 非 ISO 国家码时回退为 —
+      }
+    }
+    return "—";
+  }
+  return GEOSITE_DESCRIPTIONS[code] || "—";
+}
+
+function geoCodeItems(kind) {
+  return geoCodes && Array.isArray(geoCodes[kind]) ? geoCodes[kind] : [];
+}
+
+function renderGeoCodeKind(kind) {
+  const panel = document.querySelector('.help-codes[data-code-kind="' + kind + '"]');
+  if (!panel) {
+    return;
+  }
+  const list = panel.querySelector("[data-code-list]");
+  const count = panel.querySelector("[data-code-count]");
+  const empty = panel.querySelector("[data-code-empty]");
+  const search = panel.querySelector(".help-code-search");
+  const items = geoCodeItems(kind);
+  const query = search.value.trim().toLowerCase();
+  const filtered = items.filter(function (item) {
+    return item.code.toLowerCase().indexOf(query) >= 0
+        || geoCodeDescription(kind, item.code).toLowerCase().indexOf(query) >= 0;
+  });
+
+  list.querySelectorAll(".help-code-row").forEach(function (row) {
+    row.remove();
+  });
+  count.textContent = "共 " + filtered.length + " 个";
+  if (!geoCodes) {
+    empty.hidden = false;
+    if (geoCodesError) {
+      empty.textContent = "读取失败：" + geoCodesError;
+    } else if (geoCodesLoading) {
+      empty.textContent = "正在读取当前 dat 的 code…";
+    } else {
+      empty.textContent = kind === "geoip"
+        ? "当前没有加载到 geoip.dat，请到“Geo 数据”页签更新。"
+        : "当前没有加载到 geosite.dat，请到“Geo 数据”页签更新。";
+    }
+    return;
+  }
+  if (!filtered.length) {
+    empty.hidden = false;
+    empty.textContent = items.length
+      ? "没有匹配的 code"
+      : (kind === "geoip"
+        ? "当前没有加载到 geoip.dat，请到“Geo 数据”页签更新。"
+        : "当前没有加载到 geosite.dat，请到“Geo 数据”页签更新。");
+    return;
+  }
+  empty.hidden = true;
+  filtered.forEach(function (item) {
+    const description = geoCodeDescription(kind, item.code);
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "help-code-row";
+    row.dataset.code = item.code;
+    row.setAttribute("aria-label", "复制 code " + item.code);
+    const code = document.createElement("span");
+    code.className = "code";
+    code.textContent = item.code;
+    const desc = document.createElement("span");
+    desc.className = "desc" + (description === "—" ? " muted" : "");
+    desc.textContent = description;
+    const countCell = document.createElement("span");
+    countCell.className = "count";
+    countCell.textContent = String(item.count);
+    const copy = document.createElement("span");
+    copy.className = "copy";
+    copy.textContent = "复制";
+    row.appendChild(code);
+    row.appendChild(desc);
+    row.appendChild(countCell);
+    row.appendChild(copy);
+    list.appendChild(row);
+  });
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) {
+    // 回退到 execCommand
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function copyGeoCode(row) {
+  if (!(await copyText(row.dataset.code))) {
+    return;
+  }
+  row.classList.add("copied");
+  const label = row.querySelector(".copy");
+  label.textContent = "已复制";
+  setTimeout(function () {
+    row.classList.remove("copied");
+    label.textContent = "复制";
+  }, 1200);
+}
+
+async function loadGeoCodes() {
+  if (geoCodes || geoCodesLoading) {
+    renderGeoCodeKind("geoip");
+    renderGeoCodeKind("geosite");
+    return;
+  }
+  geoCodesLoading = true;
+  geoCodesError = null;
+  renderGeoCodeKind("geoip");
+  renderGeoCodeKind("geosite");
+  try {
+    const response = await fetch("/api/geo/codes");
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    geoCodes = await response.json();
+  } catch (e) {
+    geoCodes = null;
+    geoCodesError = e instanceof TypeError
+      ? "网络请求失败，请刷新页面后重试"
+      : e.message;
+  }
+  geoCodesLoading = false;
+  renderGeoCodeKind("geoip");
+  renderGeoCodeKind("geosite");
+}
+
+document.querySelectorAll(".help-code-search").forEach(function (input) {
+  input.addEventListener("input", function () {
+    const kind = input.closest(".help-codes").dataset.codeKind;
+    renderGeoCodeKind(kind);
+  });
+});
+document.querySelectorAll("[data-code-list]").forEach(function (list) {
+  list.addEventListener("click", function (event) {
+    const row = event.target.closest(".help-code-row");
+    if (row) {
+      copyGeoCode(row);
+    }
+  });
+});
+
+const helpDialog = document.getElementById("ruleHelp");
+const helpOpen = document.getElementById("ruleHelpOpen");
+const helpClose = document.getElementById("ruleHelpClose");
+const helpNavs = Array.from(document.querySelectorAll(".help-nav"));
+const helpEntries = Array.from(document.querySelectorAll(".help-entry"));
+const helpContent = document.querySelector(".help-content");
+
+function showHelpEntry(key) {
+  helpNavs.forEach(function (nav) {
+    const active = nav.dataset.help === key;
+    nav.classList.toggle("active", active);
+    nav.setAttribute("aria-current", active ? "true" : "false");
+  });
+  helpEntries.forEach(function (entry) {
+    entry.hidden = entry.dataset.entry !== key;
+  });
+  helpContent.scrollTop = 0;
+}
+
+function closeHelp() {
+  if (typeof helpDialog.close === "function") {
+    helpDialog.close();
+  } else {
+    helpDialog.removeAttribute("open");
+  }
+}
+
+helpNavs.forEach(function (nav) {
+  nav.addEventListener("click", function () { showHelpEntry(nav.dataset.help); });
+});
+helpOpen.addEventListener("click", function () {
+  document.body.classList.add("modal-open");
+  showHelpEntry("format");
+  loadGeoCodes();
+  if (typeof helpDialog.showModal === "function") {
+    helpDialog.showModal();
+  } else {
+    helpDialog.setAttribute("open", "");
+  }
+});
+helpClose.addEventListener("click", closeHelp);
+helpDialog.addEventListener("close", function () {
+  document.body.classList.remove("modal-open");
+  helpOpen.focus();
+});
+helpDialog.addEventListener("click", function (event) {
+  if (event.target === helpDialog) {
+    closeHelp();
+  }
+});
+
 loadRules();
 loadSettings();
 loadStatus();

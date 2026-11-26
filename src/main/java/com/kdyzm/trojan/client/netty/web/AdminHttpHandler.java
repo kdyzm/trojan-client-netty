@@ -99,6 +99,12 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
                         AdminJsonWriter.settings(registry.current()), "application/json; charset=UTF-8");
                 return;
             }
+            if ("/api/geo/codes".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.geoCodes(registry.current().getGeoData()),
+                        "application/json; charset=UTF-8");
+                return;
+            }
             if ("/api/status".equals(path)) {
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
                         AdminJsonWriter.status(rulesStore.state(), geoAdmin.status()),

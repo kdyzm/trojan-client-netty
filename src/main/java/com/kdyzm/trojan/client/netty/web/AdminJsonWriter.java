@@ -1,12 +1,17 @@
 package com.kdyzm.trojan.client.netty.web;
 
+import com.kdyzm.trojan.client.netty.geo.GeoData;
 import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
 import com.kdyzm.trojan.client.netty.rules.RulesState;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public final class AdminJsonWriter {
 
@@ -46,6 +51,29 @@ public final class AdminJsonWriter {
         return MiniJsonWriter.object(
                 MiniJsonWriter.fieldRaw("rules", rulesJson),
                 MiniJsonWriter.fieldRaw("geo", geoJson));
+    }
+
+    public static String geoCodes(GeoData geoData) {
+        return MiniJsonWriter.object(
+                MiniJsonWriter.fieldRaw("geoip", codeObjects(geoData.ipCodes(), geoData, true)),
+                MiniJsonWriter.fieldRaw("geosite", codeObjects(geoData.siteCodes(), geoData, false)));
+    }
+
+    private static String codeObjects(Set<String> codes, GeoData geoData, boolean ip) {
+        List<String> sorted = new ArrayList<>(codes);
+        Collections.sort(sorted);
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < sorted.size(); i++) {
+            String code = sorted.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            int count = ip ? geoData.ipCidrCount(code) : geoData.siteDomainCount(code);
+            sb.append(MiniJsonWriter.object(
+                    MiniJsonWriter.field("code", code),
+                    MiniJsonWriter.field("count", count)));
+        }
+        return sb.append(']').toString();
     }
 
     private static String file(GeoFileStatus status) {

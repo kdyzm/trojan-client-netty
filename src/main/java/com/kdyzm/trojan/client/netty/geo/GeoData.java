@@ -66,6 +66,18 @@ public final class GeoData {
         return ips.keySet();
     }
 
+    /** 指定 GEOSITE 分类的域名条数；不存在返回 0 */
+    public int siteDomainCount(String code) {
+        List<GeoDomain> domains = sites.get(code.toLowerCase());
+        return domains == null ? 0 : domains.size();
+    }
+
+    /** 指定 GEOIP 分类的 CIDR 条数；不存在返回 0 */
+    public int ipCidrCount(String code) {
+        GeoIpEntry entry = ips.get(code.toLowerCase());
+        return entry == null ? 0 : entry.getCidrs().size();
+    }
+
     public void prepare(Set<String> siteCodes, Set<String> ipCodes) {
         for (String code : siteCodes) {
             String key = code.toLowerCase();
