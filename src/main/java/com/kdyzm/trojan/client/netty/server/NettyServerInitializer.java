@@ -10,7 +10,7 @@ import com.kdyzm.trojan.client.netty.inbound.http.HttpAuthInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.http.HttpProxyInboundHandler;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.ConfigUtil;
-import com.kdyzm.trojan.client.netty.router.ProxyRouter;
+import com.kdyzm.trojan.client.netty.routing.RuleEngine;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.EventLoopGroup;
@@ -38,12 +38,15 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
 
     private final TrafficMonitor trafficMonitor;
 
+    private final RuleEngine ruleEngine;
+
     public NettyServerInitializer(EventLoopGroup clientWorkGroup, ConfigProperties configProperties,
-                                  ConfigUtil configUtil, TrafficMonitor trafficMonitor) {
+                                  ConfigUtil configUtil, TrafficMonitor trafficMonitor, RuleEngine ruleEngine) {
         this.configProperties = configProperties;
         this.configUtil = configUtil;
         this.clientWorkGroup = clientWorkGroup;
         this.trafficMonitor = trafficMonitor;
+        this.ruleEngine = ruleEngine;
     }
 
     /**
@@ -77,10 +80,10 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
                 pipeline.addLast(new Socks5PasswordAuthRequestInboundHandler(configUtil));
             }
             //处理connection请求：决策 + 建立出站连接；relay 常驻链尾，激活后接管业务数据
-            ProxyRouter proxyRouter = new ProxyRouter(configUtil.getPacModelMap(), configProperties.getProxyMode());
             RelayHandler relayHandler = new RelayHandler();
             pipeline.addLast(new Socks5CommandRequestDecoder());
-            pipeline.addLast(new Socks5CommandRequestInboundHandler(clientWorkGroup, proxyRouter, configProperties, relayHandler));
+            pipeline.addLast(new Socks5CommandRequestInboundHandler(clientWorkGroup, ruleEngine,
+                    configProperties, relayHandler));
             pipeline.addLast(relayHandler);
             //处理http协议
         } else {
@@ -94,9 +97,8 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
             if (configProperties.isHttpAuthentication()) {
                 pipeline.addLast(new HttpAuthInboundHandler(configUtil.getUsers()));
             }
-            ProxyRouter proxyRouter = new ProxyRouter(configUtil.getPacModelMap(), configProperties.getProxyMode());
             RelayHandler relayHandler = new RelayHandler();
-            pipeline.addLast(new HttpProxyInboundHandler(proxyRouter, configProperties, clientWorkGroup, relayHandler));
+            pipeline.addLast(new HttpProxyInboundHandler(ruleEngine, configProperties, clientWorkGroup, relayHandler));
             pipeline.addLast(relayHandler);
         }
     }

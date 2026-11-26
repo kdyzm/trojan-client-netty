@@ -1,0 +1,288 @@
+package com.kdyzm.trojan.client.netty.web;
+
+import com.kdyzm.trojan.client.netty.geo.GeoAdmin;
+import com.kdyzm.trojan.client.netty.monitor.MonitorJsonWriter;
+import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
+import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
+import com.kdyzm.trojan.client.netty.routing.RuleParseException;
+import com.kdyzm.trojan.client.netty.rules.ConfigExecutor;
+import com.kdyzm.trojan.client.netty.rules.RoutingRegistry;
+import com.kdyzm.trojan.client.netty.rules.RulesStore;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.SimpleChannelInboundHandler;
+import io.netty.handler.codec.TooLongFrameException;
+import io.netty.handler.codec.http.DefaultFullHttpResponse;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpHeaderValues;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.HttpVersion;
+import io.netty.handler.codec.http.QueryStringDecoder;
+import io.netty.util.CharsetUtil;
+import io.netty.util.NetUtil;
+import lombok.extern.slf4j.Slf4j;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Slf4j
+@ChannelHandler.Sharable
+public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
+
+    private static final String ADMIN_HEADER = "X-Routing-Admin";
+    private static final byte[] MONITOR_FALLBACK = "<html><body>monitor.html 加载失败</body></html>"
+            .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] CONFIG_FALLBACK = "<html><body>config.html 加载失败</body></html>"
+            .getBytes(StandardCharsets.UTF_8);
+
+    private final TrafficMonitor monitor;
+    private final RulesStore rulesStore;
+    private final GeoAdmin geoAdmin;
+    private final ConfigExecutor configExecutor;
+    private final RoutingRegistry registry;
+
+    public AdminHttpHandler(TrafficMonitor monitor, RulesStore rulesStore, GeoAdmin geoAdmin,
+                            ConfigExecutor configExecutor, RoutingRegistry registry) {
+        this.monitor = monitor;
+        this.rulesStore = rulesStore;
+        this.geoAdmin = geoAdmin;
+        this.configExecutor = configExecutor;
+        this.registry = registry;
+    }
+
+    @Override
+    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest request) {
+        if (!request.decoderResult().isSuccess()) {
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.BAD_REQUEST, "bad request", "text/plain");
+            return;
+        }
+        //防 DNS rebinding：攻击者域名可解析到 127.0.0.1 从而变成同源，所有路由（含只读接口）都必须校验 Host
+        if (!isHostAllowed(request)) {
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.FORBIDDEN,
+                    "forbidden: invalid or disallowed Host header", "text/plain");
+            return;
+        }
+        String path = new QueryStringDecoder(request.uri()).path();
+        HttpMethod method = request.method();
+
+        if (HttpMethod.GET.equals(method)) {
+            if ("/".equals(path)) {
+                respondBytes(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        StaticResources.load("/monitor.html", MONITOR_FALLBACK), "text/html; charset=UTF-8");
+                return;
+            }
+            if ("/config".equals(path)) {
+                respondBytes(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        StaticResources.load("/config.html", CONFIG_FALLBACK), "text/html; charset=UTF-8");
+                return;
+            }
+            if ("/api/connections".equals(path)) {
+                String json = MonitorJsonWriter.writeConnections(monitor.snapshot());
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK, json, "application/json; charset=UTF-8");
+                return;
+            }
+            if ("/api/rules".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        rulesStore.currentRuleLines(), "text/plain; charset=UTF-8");
+                return;
+            }
+            if ("/api/settings".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.settings(registry.current()), "application/json; charset=UTF-8");
+                return;
+            }
+            if ("/api/status".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.status(rulesStore.state(), geoAdmin.status()),
+                        "application/json; charset=UTF-8");
+                return;
+            }
+            if (path.startsWith("/api/")) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
+                        "method not allowed", "text/plain");
+                return;
+            }
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.NOT_FOUND, "not found", "text/plain");
+            return;
+        }
+
+        if (HttpMethod.POST.equals(method)) {
+            if (!isAdminWriteAllowed(request)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.FORBIDDEN,
+                        "forbidden: missing admin header or cross-origin request", "text/plain");
+                return;
+            }
+            if ("/api/rules".equals(path)) {
+                handleSaveRules(ctx, request);
+                return;
+            }
+            if ("/api/settings".equals(path)) {
+                handleSaveSettings(ctx, request);
+                return;
+            }
+            if ("/api/geo/update".equals(path)) {
+                handleGeoUpdate(ctx, request);
+                return;
+            }
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
+                    "method not allowed", "text/plain");
+            return;
+        }
+
+        respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
+                "method not allowed", "text/plain");
+    }
+
+    private void handleSaveRules(ChannelHandlerContext ctx, FullHttpRequest request) {
+        final String body = request.content().toString(CharsetUtil.UTF_8);
+        final HttpVersion version = request.protocolVersion();
+        final RoutingSettings settings = rulesStore.currentSettings();
+        boolean accepted = configExecutor.submit(() -> {
+            rulesStore.save(body, settings);
+            return null;
+        }, ctx.executor(),
+                ignored -> respond(ctx, version, HttpResponseStatus.OK, "OK", "text/plain"),
+                error -> respondError(ctx, version, error));
+        if (!accepted) {
+            respond(ctx, version, HttpResponseStatus.CONFLICT, "busy", "text/plain");
+        }
+    }
+
+    private void handleSaveSettings(ChannelHandlerContext ctx, FullHttpRequest request) {
+        final HttpVersion version = request.protocolVersion();
+        QueryStringDecoder decoder = new QueryStringDecoder(
+                request.content().toString(CharsetUtil.UTF_8), false);
+        Map<String, List<String>> params = decoder.parameters();
+        String mode = first(params, "mode");
+        String finalValue = first(params, "final");
+        String strategy = first(params, "domainStrategy");
+        final RoutingSettings settings;
+        try {
+            settings = RoutingSettings.parse(mode, finalValue, strategy, rulesStore.currentSettings());
+        } catch (IllegalArgumentException e) {
+            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, e.getMessage(), "text/plain");
+            return;
+        }
+        final String rules = rulesStore.currentRuleLines();
+        boolean accepted = configExecutor.submit(() -> {
+            rulesStore.save(rules, settings);
+            return null;
+        }, ctx.executor(),
+                ignored -> respond(ctx, version, HttpResponseStatus.OK, "OK", "text/plain"),
+                error -> respondError(ctx, version, error));
+        if (!accepted) {
+            respond(ctx, version, HttpResponseStatus.CONFLICT, "busy", "text/plain");
+        }
+    }
+
+    private void handleGeoUpdate(ChannelHandlerContext ctx, FullHttpRequest request) {
+        boolean accepted = geoAdmin.updateNow();
+        respond(ctx, request.protocolVersion(),
+                accepted ? HttpResponseStatus.ACCEPTED : HttpResponseStatus.CONFLICT,
+                accepted ? "started" : "busy", "text/plain");
+    }
+
+    private String first(Map<String, List<String>> params, String key) {
+        List<String> values = params.get(key);
+        return values == null || values.isEmpty() ? null : values.get(0);
+    }
+
+    /**
+     * 只允许 localhost、回环地址或任意 IP 字面量访问管理页。
+     * 不做来源 IP 限制（局域网 IP 字面量仍可用），但拒绝域名，避免 DNS rebinding 绕过同源检查。
+     */
+    private boolean isHostAllowed(FullHttpRequest request) {
+        String host = request.headers().get(HttpHeaderNames.HOST);
+        if (host == null || host.trim().isEmpty()) {
+            return false;
+        }
+        String hostOnly = stripPort(host.trim());
+        if (hostOnly.isEmpty()) {
+            return false;
+        }
+        String lower = hostOnly.toLowerCase(Locale.ROOT);
+        if ("localhost".equals(lower) || "127.0.0.1".equals(lower) || "::1".equals(lower)) {
+            return true;
+        }
+        return NetUtil.isValidIpV4Address(hostOnly) || NetUtil.isValidIpV6Address(hostOnly);
+    }
+
+    private String stripPort(String host) {
+        if (host.startsWith("[")) {
+            //IPv6 字面量 [::1]:port
+            int close = host.indexOf(']');
+            if (close < 0) {
+                return "";
+            }
+            String rest = host.substring(close + 1);
+            if (!rest.isEmpty() && !rest.startsWith(":")) {
+                return "";
+            }
+            return host.substring(1, close);
+        }
+        if (NetUtil.isValidIpV6Address(host)) {
+            //不带端口的裸 IPv6，如 ::1
+            return host;
+        }
+        int colon = host.lastIndexOf(':');
+        return colon < 0 ? host : host.substring(0, colon);
+    }
+
+    private boolean isAdminWriteAllowed(FullHttpRequest request) {
+        if (!"1".equals(request.headers().get(ADMIN_HEADER))) {
+            return false;
+        }
+        String origin = request.headers().get(HttpHeaderNames.ORIGIN);
+        if (origin == null || origin.isEmpty()) {
+            return true;
+        }
+        String host = request.headers().get(HttpHeaderNames.HOST);
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        return origin.equals("http://" + host) || origin.equals("https://" + host);
+    }
+
+    private void respondError(ChannelHandlerContext ctx, HttpVersion version, Throwable error) {
+        if (error instanceof RuleParseException) {
+            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, error.getMessage(), "text/plain");
+        } else if (error instanceof IOException) {
+            respond(ctx, version, HttpResponseStatus.INTERNAL_SERVER_ERROR, error.getMessage(), "text/plain");
+        } else {
+            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, error.getMessage(), "text/plain");
+        }
+    }
+
+    private void respond(ChannelHandlerContext ctx, HttpVersion version, HttpResponseStatus status,
+                         String body, String contentType) {
+        respondBytes(ctx, version, status, body.getBytes(StandardCharsets.UTF_8), contentType);
+    }
+
+    private void respondBytes(ChannelHandlerContext ctx, HttpVersion version, HttpResponseStatus status,
+                              byte[] body, String contentType) {
+        FullHttpResponse response = new DefaultFullHttpResponse(version, status, Unpooled.wrappedBuffer(body));
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, contentType);
+        response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, body.length);
+        response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+        ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+    }
+
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        if (cause instanceof TooLongFrameException) {
+            respond(ctx, HttpVersion.HTTP_1_1, HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE,
+                    "request too large", "text/plain");
+        } else {
+            log.warn("管理 HTTP 请求异常: {}", cause.getMessage());
+            ctx.close();
+        }
+    }
+}

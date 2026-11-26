@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>trojan-client 规则配置</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: #f5f6f8; margin: 0; color: #1c2733; }
+  header { background: linear-gradient(135deg, #14213d, #1f3a68); color: #fff;
+           padding: 16px 24px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header a { color: #cfe0ff; font-size: 13px; text-decoration: none; }
+  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  .banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
+  .banner.error { background: #fdecea; color: #a61b1b; border: 1px solid #f5c2c0; }
+  .banner.info { background: #eaf2ff; color: #1d4ed8; border: 1px solid #c7dbff; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs button { border: 1px solid #cfd8e3; background: #fff; color: #40536a; padding: 6px 16px;
+                 border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tabs button.active { background: #1f3a68; color: #fff; border-color: #1f3a68; }
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 6px rgba(16,24,40,.08);
+          padding: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px; border-bottom: 1px solid #e8ebf0; text-align: left; }
+  th { background: #f0f3f8; color: #40536a; }
+  input, select, textarea, button { font-size: 13px; }
+  input[type=text] { width: 96%; padding: 5px 7px; border: 1px solid #cfd8e3; border-radius: 4px; }
+  select { padding: 5px; border: 1px solid #cfd8e3; border-radius: 4px; }
+  .btn { padding: 6px 14px; border: 1px solid #cfd8e3; background: #fff; border-radius: 6px; cursor: pointer; }
+  .btn.primary { background: #1f3a68; color: #fff; border-color: #1f3a68; }
+  .btn.danger { color: #b42318; border-color: #f3c5c1; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+  textarea { width: 100%; min-height: 100px; padding: 8px; border: 1px solid #cfd8e3;
+             border-radius: 6px; font-family: Consolas, monospace; }
+  .muted { color: #5c6b7a; font-size: 12px; }
+  .geo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .geo-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; }
+  .geo-card h3 { margin: 0 0 8px; font-size: 14px; }
+  .kv { display: flex; justify-content: space-between; padding: 2px 0; }
+  .kv span:first-child { color: #5c6b7a; }
+  @media (max-width: 760px) { .geo-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>trojan-client 规则配置</h1>
+  <a href="/">连接监控</a>
+</header>
+<main>
+  <div id="banner" class="banner" style="display:none"></div>
+  <div class="tabs">
+    <button data-tab="rules" class="active">规则</button>
+    <button data-tab="settings">设置</button>
+    <button data-tab="geo">Geo 数据</button>
+  </div>
+
+  <section id="tab-rules" class="card">
+    <div class="row">
+      <button class="btn" id="addRule">新增一行</button>
+      <button class="btn primary" id="saveRules">保存规则</button>
+      <span class="muted">按列表顺序匹配，首条命中即生效</span>
+    </div>
+    <table>
+      <thead>
+      <tr><th style="width:48px">序号</th><th style="width:170px">类型</th><th>值</th>
+        <th style="width:110px">动作</th><th style="width:150px">操作</th></tr>
+      </thead>
+      <tbody id="ruleRows"></tbody>
+    </table>
+    <div class="row" style="margin-top:16px">
+      <textarea id="batch" placeholder="批量粘贴，每行一条，例如：&#10;DOMAIN-SUFFIX,google.com,PROXY"></textarea>
+    </div>
+    <div class="row">
+      <button class="btn" id="importRules">导入到列表末尾</button>
+      <span class="muted">支持 # 注释与空行；导入后仍需点“保存规则”</span>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="card" style="display:none">
+    <div class="row">
+      <label>模式
+        <select id="mode">
+          <option value="rule">规则</option>
+          <option value="global">全局</option>
+          <option value="direct">直连</option>
+        </select>
+      </label>
+      <label>final
+        <select id="final">
+          <option value="direct">直连</option>
+          <option value="proxy">代理</option>
+        </select>
+      </label>
+      <label>域名策略
+        <select id="strategy">
+          <option value="as-is">as-is（不解析）</option>
+          <option value="ip-if-non-match">ip-if-non-match（未命中再解析）</option>
+        </select>
+      </label>
+      <button class="btn primary" id="saveSettings">保存设置</button>
+    </div>
+    <p class="muted">global / direct 模式下 final 由模式固定；设置保存后对新连接立即生效。</p>
+  </section>
+
+  <section id="tab-geo" class="card" style="display:none">
+    <div class="row">
+      <button class="btn primary" id="updateGeo">检查并更新</button>
+      <span id="geoState" class="muted"></span>
+    </div>
+    <div class="geo-grid">
+      <div class="geo-card" id="geoipCard"></div>
+      <div class="geo-card" id="geositeCard"></div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const LF = String.fromCharCode(10);
+const TYPES = ["DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-REGEX",
+               "IP-CIDR", "IP-CIDR6", "GEOIP", "GEOSITE"];
+const ACTIONS = ["PROXY", "DIRECT", "BLOCK"];
+let rules = [];
+let geoPoll = null;
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+  });
+}
+function showBanner(message, isError) {
+  const banner = document.getElementById("banner");
+  banner.textContent = message;
+  banner.className = "banner " + (isError ? "error" : "info");
+  banner.style.display = "block";
+}
+function hideBanner() { document.getElementById("banner").style.display = "none"; }
+function parseLine(line) {
+  const first = line.indexOf(",");
+  const last = line.lastIndexOf(",");
+  if (first <= 0 || last <= first) return null;
+  return { type: line.slice(0, first).trim(), value: line.slice(first + 1, last).trim(),
+           action: line.slice(last + 1).trim() };
+}
+function ruleText() {
+  return rules.map(function (r) { return r.type + "," + r.value + "," + r.action; }).join(LF) + LF;
+}
+function renderRules() {
+  const body = document.getElementById("ruleRows");
+  body.innerHTML = "";
+  rules.forEach(function (rule, index) {
+    const tr = document.createElement("tr");
+    const typeOptions = TYPES.map(function (t) {
+      return "<option value=\"" + t + "\"" + (t === rule.type ? " selected" : "") + ">" + t + "</option>";
+    }).join("");
+    const actionOptions = ACTIONS.map(function (a) {
+      return "<option value=\"" + a + "\"" + (a === rule.action ? " selected" : "") + ">" + a + "</option>";
+    }).join("");
+    tr.innerHTML = "<td>" + (index + 1) + "</td>"
+      + "<td><select data-i=\"" + index + "\" data-f=\"type\">" + typeOptions + "</select></td>"
+      + "<td><input type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\"></td>"
+      + "<td><select data-i=\"" + index + "\" data-f=\"action\">" + actionOptions + "</select></td>"
+      + "<td><button class=\"btn\" data-up=\"" + index + "\">上移</button> "
+      + "<button class=\"btn\" data-down=\"" + index + "\">下移</button> "
+      + "<button class=\"btn danger\" data-del=\"" + index + "\">删除</button></td>";
+    body.appendChild(tr);
+  });
+}
+async function loadRules() {
+  const response = await fetch("/api/rules");
+  const text = await response.text();
+  rules = text.split(LF).map(function (line) { return line.trim(); })
+    .filter(function (line) { return line && line.charAt(0) !== "#"; })
+    .map(parseLine).filter(function (rule) { return rule !== null; });
+  renderRules();
+}
+async function saveRules() {
+  const response = await fetch("/api/rules", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=UTF-8", "X-Routing-Admin": "1" },
+    body: ruleText()
+  });
+  const text = await response.text();
+  if (!response.ok) { showBanner(text, true); return; }
+  hideBanner();
+  await loadRules();
+  showBanner("规则已保存，新连接立即生效", false);
+}
+async function loadSettings() {
+  const response = await fetch("/api/settings");
+  const data = await response.json();
+  document.getElementById("mode").value = data.mode;
+  document.getElementById("final").value = data.final;
+  document.getElementById("strategy").value = data.domainStrategy;
+  document.getElementById("final").disabled = data.mode !== "rule";
+}
+async function saveSettings() {
+  const body = "mode=" + encodeURIComponent(document.getElementById("mode").value)
+    + "&final=" + encodeURIComponent(document.getElementById("final").value)
+    + "&domainStrategy=" + encodeURIComponent(document.getElementById("strategy").value);
+  const response = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "X-Routing-Admin": "1" },
+    body: body
+  });
+  const text = await response.text();
+  if (!response.ok) { showBanner(text, true); return; }
+  hideBanner();
+  await loadSettings();
+  showBanner("设置已保存，新连接立即生效", false);
+}
+function fileCard(title, file) {
+  return "<h3>" + title + "</h3>"
+    + "<div class=\"kv\"><span>来源</span><span>" + esc(file.url || "未知") + "</span></div>"
+    + "<div class=\"kv\"><span>存在</span><span>" + (file.exists ? "是" : "否") + "</span></div>"
+    + "<div class=\"kv\"><span>大小</span><span>" + file.size + " 字节</span></div>"
+    + "<div class=\"kv\"><span>下载时间</span><span>" + (file.downloadedAt ? new Date(file.downloadedAt).toLocaleString() : "未知") + "</span></div>"
+    + "<div class=\"kv\"><span>SHA-256</span><span>" + (file.sha256 ? esc(file.sha256.slice(0, 16)) + "…" : "未知") + "</span></div>";
+}
+async function loadStatus() {
+  const response = await fetch("/api/status");
+  const data = await response.json();
+  document.getElementById("geoipCard").innerHTML = fileCard("geoip.dat", data.geo.geoip);
+  document.getElementById("geositeCard").innerHTML = fileCard("geosite.dat", data.geo.geosite)
+    + "<div class=\"kv\"><span>缺失分类</span><span>" + esc((data.geo.missingGeositeCodes || []).join(", ") || "无") + "</span></div>";
+  document.getElementById("geoState").textContent = data.geo.updateRunning
+    ? "正在更新…" : (data.geo.lastError ? "上次失败：" + data.geo.lastError : "空闲");
+  if (data.rules.error) { showBanner("规则文件错误：" + data.rules.error, true); }
+  if (data.geo.updateRunning && !geoPoll) {
+    geoPoll = setInterval(loadStatus, 1000);
+  }
+  if (!data.geo.updateRunning && geoPoll) {
+    clearInterval(geoPoll);
+    geoPoll = null;
+  }
+}
+async function updateGeo() {
+  const response = await fetch("/api/geo/update", {
+    method: "POST",
+    headers: { "X-Routing-Admin": "1" }
+  });
+  if (!response.ok) { showBanner("更新未启动：" + (await response.text()), true); return; }
+  hideBanner();
+  await loadStatus();
+}
+document.querySelectorAll(".tabs button").forEach(function (button) {
+  button.addEventListener("click", function () {
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.remove("active"); });
+    button.classList.add("active");
+    ["rules", "settings", "geo"].forEach(function (tab) {
+      document.getElementById("tab-" + tab).style.display = tab === button.dataset.tab ? "block" : "none";
+    });
+  });
+});
+document.getElementById("ruleRows").addEventListener("change", function (event) {
+  const target = event.target;
+  const index = Number(target.dataset.i);
+  const field = target.dataset.f;
+  if (!isNaN(index) && field) {
+    rules[index][field] = target.value;
+  }
+});
+document.getElementById("ruleRows").addEventListener("click", function (event) {
+  const target = event.target;
+  if (target.dataset.del !== undefined) {
+    rules.splice(Number(target.dataset.del), 1);
+    renderRules();
+  } else if (target.dataset.up !== undefined) {
+    const index = Number(target.dataset.up);
+    if (index > 0) {
+      const item = rules.splice(index, 1)[0];
+      rules.splice(index - 1, 0, item);
+      renderRules();
+    }
+  } else if (target.dataset.down !== undefined) {
+    const index = Number(target.dataset.down);
+    if (index < rules.length - 1) {
+      const item = rules.splice(index, 1)[0];
+      rules.splice(index + 1, 0, item);
+      renderRules();
+    }
+  }
+});
+document.getElementById("addRule").addEventListener("click", function () {
+  rules.push({ type: "DOMAIN-SUFFIX", value: "", action: "PROXY" });
+  renderRules();
+});
+document.getElementById("saveRules").addEventListener("click", saveRules);
+document.getElementById("importRules").addEventListener("click", function () {
+  const lines = document.getElementById("batch").value.split(LF);
+  let added = 0;
+  lines.forEach(function (line) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.charAt(0) === "#") return;
+    const rule = parseLine(trimmed);
+    if (rule) { rules.push(rule); added++; }
+  });
+  document.getElementById("batch").value = "";
+  renderRules();
+  showBanner("已导入 " + added + " 条规则，尚未保存", false);
+});
+document.getElementById("saveSettings").addEventListener("click", saveSettings);
+document.getElementById("mode").addEventListener("change", function () {
+  document.getElementById("final").disabled = this.value !== "rule";
+});
+document.getElementById("updateGeo").addEventListener("click", updateGeo);
+loadRules();
+loadSettings();
+loadStatus();
+</script>
+</body>
+</html>

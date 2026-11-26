@@ -1,6 +1,6 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -14,7 +14,7 @@ public class TrafficCounterTest {
     @Test
     public void testBytesAccumulate() {
         TrafficCounter counter = new TrafficCounter(1L, "127.0.0.1:53211", 1000L);
-        counter.setTarget("socks5", ProxyDecision.PROXY, "example.com", 443);
+        counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
         counter.addUp(10);
         counter.addUp(20);
         counter.addDown(100);
@@ -33,13 +33,13 @@ public class TrafficCounterTest {
     @Test
     public void testSnapshotFields() {
         TrafficCounter counter = new TrafficCounter(7L, "192.168.1.5:8080", 5000L);
-        counter.setTarget("http", ProxyDecision.DIRECT, "baidu.com", 80);
+        counter.setTarget("http", RoutingDecision.DIRECT, "baidu.com", 80);
         counter.addDown(42);
         ConnectionSnapshot snapshot = counter.snapshot();
         assertEquals(7L, snapshot.getId());
         assertEquals("192.168.1.5:8080", snapshot.getSrc());
         assertEquals("http", snapshot.getProtocol());
-        assertEquals(ProxyDecision.DIRECT, snapshot.getMode());
+        assertEquals(RoutingDecision.DIRECT, snapshot.getMode());
         assertEquals("baidu.com", snapshot.getHost());
         assertEquals(80, snapshot.getPort());
         assertEquals(5000L, snapshot.getStartTimeMillis());
@@ -50,7 +50,7 @@ public class TrafficCounterTest {
     @Test
     public void testSnapshotReflectsLiveValues() {
         TrafficCounter counter = new TrafficCounter(3L, "s", 0L);
-        counter.setTarget("socks5", ProxyDecision.PROXY, "h", 1);
+        counter.setTarget("socks5", RoutingDecision.PROXY, "h", 1);
         counter.addUp(5);
         //后续计数反映到再次快照（快照不是冻结值）
         ConnectionSnapshot first = counter.snapshot();
@@ -62,12 +62,12 @@ public class TrafficCounterTest {
     @Test
     public void testNegativeBytesIgnoredAndEmptyTargetIgnored() {
         TrafficCounter counter = new TrafficCounter(4L, "s", 0L);
-        counter.setTarget("", ProxyDecision.PROXY, "", 0); //空 host 忽略
-        counter.setTarget("socks5", ProxyDecision.BLOCK, "blocked.com", 80);
+        counter.setTarget("", RoutingDecision.PROXY, "", 0); //空 host 忽略
+        counter.setTarget("socks5", RoutingDecision.BLOCK, "blocked.com", 80);
         counter.addUp(-5); //负值忽略
         ConnectionSnapshot snapshot = counter.snapshot();
         assertEquals(0L, snapshot.getUpBytes());
-        assertEquals(ProxyDecision.BLOCK, snapshot.getMode());
+        assertEquals(RoutingDecision.BLOCK, snapshot.getMode());
         assertEquals("blocked.com", snapshot.getHost());
     }
 }

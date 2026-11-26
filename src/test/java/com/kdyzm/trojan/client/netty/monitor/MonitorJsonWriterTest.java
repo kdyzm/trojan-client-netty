@@ -18,7 +18,7 @@ public class MonitorJsonWriterTest {
         //直接调用私有转义不可行——通过内容触发转义的连接验证
         //host 含引号/反斜杠/换行时输出必须可安全解析
         ConnectionSnapshot snapshot = new ConnectionSnapshot(1L, "s", "p",
-                com.kdyzm.trojan.client.netty.router.ProxyDecision.PROXY,
+                com.kdyzm.trojan.client.netty.routing.RoutingDecision.PROXY,
                 "evil\"host\\name\n", 80, 0L, 0L, 0L);
         String json = MonitorJsonWriter.writeConnections(Collections.singletonList(snapshot));
         assertTrue(json.contains("\\\""));
@@ -30,7 +30,7 @@ public class MonitorJsonWriterTest {
     @Test
     public void testArrayStructureWithNumbers() {
         ConnectionSnapshot snapshot = new ConnectionSnapshot(3L, "127.0.0.1:1000", "http",
-                com.kdyzm.trojan.client.netty.router.ProxyDecision.DIRECT, "baidu.com", 80, 1000L, 5L, 6L);
+                com.kdyzm.trojan.client.netty.routing.RoutingDecision.DIRECT, "baidu.com", 80, 1000L, 5L, 6L);
         String json = MonitorJsonWriter.writeConnections(Collections.singletonList(snapshot));
         assertTrue(json.startsWith("[{"));
         assertTrue(json.endsWith("}]"));

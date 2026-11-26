@@ -1,6 +1,6 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -22,7 +22,7 @@ public class ConnectionTrafficHandlerTest {
         //构造 EmbeddedChannel 后 channelActive 已触发（注册完成）
         TrafficCounter counter = channel.attr(ConnectionTrafficHandler.COUNTER_KEY).get();
         assertNotNull(counter);
-        counter.setTarget("socks5", ProxyDecision.PROXY, "example.com", 443);
+        counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
         List<ConnectionSnapshot> snapshots = monitor.snapshot();
         assertEquals(1, snapshots.size());
         return snapshots.get(0);

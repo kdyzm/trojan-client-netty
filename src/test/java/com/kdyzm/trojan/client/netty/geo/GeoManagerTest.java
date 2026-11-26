@@ -1,0 +1,239 @@
+package com.kdyzm.trojan.client.netty.geo;
+
+import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
+import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
+import com.kdyzm.trojan.client.netty.routing.RoutingTable;
+import com.kdyzm.trojan.client.netty.routing.RuleCompiler;
+import com.kdyzm.trojan.client.netty.routing.RuleParser;
+import com.kdyzm.trojan.client.netty.rules.ConfigExecutor;
+import com.kdyzm.trojan.client.netty.rules.RoutingRegistry;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static com.kdyzm.trojan.client.netty.geo.ProtoTestUtil.bytes;
+import static com.kdyzm.trojan.client.netty.geo.ProtoTestUtil.concat;
+import static com.kdyzm.trojan.client.netty.geo.ProtoTestUtil.number;
+import static com.kdyzm.trojan.client.netty.geo.ProtoTestUtil.string;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class GeoManagerTest {
+
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
+    private byte[] geoSiteData() {
+        byte[] domain = concat(number(1, 2), string(2, "baidu.com"));
+        byte[] site = concat(string(1, "cn"), bytes(2, domain));
+        return bytes(1, site);
+    }
+
+    private byte[] geoIpData() {
+        byte[] cidr = concat(bytes(1, new byte[]{1, 2, 3, 0}), number(2, 24));
+        byte[] ip = concat(string(1, "cn"), bytes(2, cidr), number(3, 0));
+        return bytes(1, ip);
+    }
+
+    private byte[] oldGeoSiteData() {
+        byte[] domain = concat(number(1, 2), string(2, "old.example"));
+        byte[] site = concat(string(1, "old"), bytes(2, domain));
+        return bytes(1, site);
+    }
+
+    private byte[] oldGeoIpData() {
+        byte[] cidr = concat(bytes(1, new byte[]{9, 9, 9, 0}), number(2, 24));
+        byte[] ip = concat(string(1, "old"), bytes(2, cidr), number(3, 0));
+        return bytes(1, ip);
+    }
+
+    private ConfigProperties props() throws IOException {
+        ConfigProperties props = new ConfigProperties();
+        props.setGeoipPath(new File(tempFolder.getRoot(), "geoip.dat").getAbsolutePath());
+        props.setGeositePath(new File(tempFolder.getRoot(), "geosite.dat").getAbsolutePath());
+        props.setGeoipUrl("https://example.test/geoip.dat");
+        props.setGeositeUrl("https://example.test/geosite.dat");
+        props.setGeoUpdateIntervalHours(0);
+        props.setGeoDownloadTimeoutMillis(2000);
+        return props;
+    }
+
+    private RoutingRegistry registryWithGeoRules() {
+        RoutingRegistry registry = new RoutingRegistry();
+        registry.rebuildRules(RuleParser.parseAll(
+                "GEOSITE,cn,DIRECT" + System.lineSeparator() + "GEOIP,cn,DIRECT"),
+                RoutingSettings.defaults());
+        return registry;
+    }
+
+    @Test
+    public void testUpdateDownloadsAndPublishes() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            waitUntilIdle(manager);
+            assertTrue(new File(props.getGeositePath()).exists());
+            assertTrue(registry.current().getGeoData().matchSite("cn", "www.baidu.com"));
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testDownloadFailureKeepsOldFiles() throws Exception {
+        ConfigProperties props = props();
+        Files.write(new File(props.getGeositePath()).toPath(), geoSiteData());
+        Files.write(new File(props.getGeoipPath()).toPath(), geoIpData());
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> { throw new IOException("network down"); };
+        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            assertTrue(manager.updateNow());
+            waitUntilIdle(manager);
+            assertTrue(new File(props.getGeositePath()).exists());
+            assertNotNull(manager.status().getLastError());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testConcurrentUpdateRejected() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        GeoDownloader downloader = (url, maxBytes) -> {
+            started.countDown();
+            try {
+                release.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        };
+        Files.write(new File(props.getGeositePath()).toPath(), geoSiteData());
+        Files.write(new File(props.getGeoipPath()).toPath(), geoIpData());
+        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        try {
+            assertTrue(manager.updateNow());
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            assertFalse(manager.updateNow());
+            release.countDown();
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testUpdateOverwritesExistingFilesAndRecordsMeta() throws Exception {
+        ConfigProperties props = props();
+        byte[] oldSite = oldGeoSiteData();
+        byte[] oldIp = oldGeoIpData();
+        byte[] newSite = geoSiteData();
+        byte[] newIp = geoIpData();
+        Files.write(new File(props.getGeositePath()).toPath(), oldSite);
+        Files.write(new File(props.getGeoipPath()).toPath(), oldIp);
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? newSite : newIp;
+        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            assertTrue(manager.updateNow());
+            waitUntilIdle(manager);
+
+            assertArrayEquals(newSite, Files.readAllBytes(new File(props.getGeositePath()).toPath()));
+            assertArrayEquals(newIp, Files.readAllBytes(new File(props.getGeoipPath()).toPath()));
+
+            File metaFile = new File(new File(props.getGeoipPath()).getParentFile(), "geo-meta.properties");
+            assertTrue(metaFile.exists());
+            Properties meta = new Properties();
+            try (InputStream in = Files.newInputStream(metaFile.toPath())) {
+                meta.load(in);
+            }
+            String ipKey = new File(props.getGeoipPath()).getAbsolutePath();
+            String siteKey = new File(props.getGeositePath()).getAbsolutePath();
+            assertNotNull(meta.getProperty(ipKey + ".downloadedAt"));
+            assertNotNull(meta.getProperty(ipKey + ".sha256"));
+            assertNotNull(meta.getProperty(siteKey + ".downloadedAt"));
+            assertNotNull(meta.getProperty(siteKey + ".sha256"));
+
+            GeoStatus status = manager.status();
+            assertTrue(status.getGeoip().isExists());
+            assertEquals(newIp.length, status.getGeoip().getSize());
+            assertEquals(meta.getProperty(ipKey + ".sha256"), status.getGeoip().getSha256());
+            assertTrue(status.getGeoip().getDownloadedAtMillis() > 0);
+            assertTrue(status.getGeosite().isExists());
+            assertEquals(newSite.length, status.getGeosite().getSize());
+            assertEquals(meta.getProperty(siteKey + ".sha256"), status.getGeosite().getSha256());
+            assertTrue(status.getGeosite().getDownloadedAtMillis() > 0);
+            assertTrue(registry.current().getGeoData().matchSite("cn", "www.baidu.com"));
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testSecondFileReplaceFailureRestoresFirstFile() throws Exception {
+        ConfigProperties props = props();
+        byte[] oldIp = oldGeoIpData();
+        Files.write(new File(props.getGeoipPath()).toPath(), oldIp);
+        // 让第二个目标（geosite）是一个非空目录，使移动/覆盖必定失败，从而触发事务回滚
+        File siteDir = new File(props.getGeositePath());
+        assertTrue(siteDir.mkdirs());
+        Files.write(new File(siteDir, "blocker").toPath(), new byte[]{1});
+
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = new GeoManager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            assertTrue(manager.updateNow());
+            waitUntilIdle(manager);
+
+            // 第一个文件必须是旧内容（要么还没被移动，要么已从事务备份恢复）
+            assertEquals(oldIp.length, manager.status().getGeoip().getSize());
+            assertArrayEquals(oldIp, Files.readAllBytes(new File(props.getGeoipPath()).toPath()));
+            assertNotNull(manager.status().getLastError());
+            // 两个文件没有同时替换成功，元数据不应被写入
+            assertFalse(new File(new File(props.getGeoipPath()).getParentFile(), "geo-meta.properties").exists());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    private void waitUntilIdle(GeoManager manager) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (manager.status().isUpdateRunning() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        // 初始化触发的下载可能已经完成；再等待一次状态稳定
+        Thread.sleep(50);
+    }
+}

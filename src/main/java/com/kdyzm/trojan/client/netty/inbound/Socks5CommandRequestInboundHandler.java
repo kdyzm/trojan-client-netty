@@ -3,8 +3,8 @@ package com.kdyzm.trojan.client.netty.inbound;
 import com.kdyzm.trojan.client.netty.encoder.TrojanRequestEncoder;
 import com.kdyzm.trojan.client.netty.monitor.ConnectionTrafficHandler;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
-import com.kdyzm.trojan.client.netty.router.ProxyRouter;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
+import com.kdyzm.trojan.client.netty.routing.RuleEngine;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.util.SslUtil;
 import io.netty.bootstrap.Bootstrap;
@@ -17,7 +17,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * SOCKS5 CONNECT 命令处理：统一决策（ProxyRouter）后建立出站连接。
+ * SOCKS5 CONNECT 命令处理：经 RuleEngine 异步决策后建立出站连接。
  * 收敛后的线程模型（Phase 2）：客户端 pipeline 增删与 relay 激活全部经由
  * 客户端 channel 的 eventLoop 串行执行，杜绝跨线程 pipeline 竞态。
  *
@@ -35,7 +35,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
 
     private EventLoopGroup eventExecutors;
 
-    private ProxyRouter proxyRouter;
+    private RuleEngine ruleEngine;
 
     private ConfigProperties configProperties;
 
@@ -52,10 +52,25 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
             ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
             return;
         }
-        //统一决策：BLOCK 拒绝、PROXY 走 trojan、DIRECT 直连
-        ProxyDecision decision = proxyRouter.decide(msg.dstAddr());
-        if (decision == ProxyDecision.BLOCK) {
-            log.info("{} 地址在黑名单中，拒绝连接", msg.dstAddr());
+        //DefaultSocks5CommandRequest 非引用计数对象，可安全在异步回调中继续使用
+        final String dstAddr = msg.dstAddr();
+        final int dstPort = msg.dstPort();
+        //统一决策（可能异步，如触发 DNS）：回调必须回跳到客户端 eventLoop 再操作 pipeline
+        ruleEngine.decide(dstAddr, dstPort).whenComplete((decision, error) ->
+                ctx.executor().execute(() -> {
+                    if (error != null) {
+                        log.warn("路由决策失败: host={}, error={}", dstAddr, error.getMessage());
+                        onConnectFailure(ctx, socks5AddressType, dstAddr, dstPort);
+                        return;
+                    }
+                    handleDecision(ctx, msg, socks5AddressType, decision);
+                }));
+    }
+
+    private void handleDecision(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
+                                Socks5AddressType socks5AddressType, RoutingDecision decision) {
+        if (decision == RoutingDecision.BLOCK) {
+            log.info("{} 地址被规则拒绝", msg.dstAddr());
             //假装连接成功
             DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, socks5AddressType);
             ctx.writeAndFlush(commandResponse);
@@ -68,7 +83,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
             //补全监控计数目标：黑名单拒绝也在监控页展示（模式=BLOCK，字节统计仅拦截页回放）
             TrafficCounter counter = ctx.channel().attr(ConnectionTrafficHandler.COUNTER_KEY).get();
             if (counter != null) {
-                counter.setTarget("socks5", ProxyDecision.BLOCK, msg.dstAddr(), msg.dstPort());
+                counter.setTarget("socks5", RoutingDecision.BLOCK, msg.dstAddr(), msg.dstPort());
             }
             return;
         }
@@ -78,7 +93,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
                 .channel(NioSocketChannel.class)
                 .option(ChannelOption.TCP_NODELAY, true)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS);
-        if (decision == ProxyDecision.PROXY) {
+        if (decision == RoutingDecision.PROXY) {
             proxyConnect(ctx, msg, socks5AddressType, bootstrap, decision);
         } else {
             directConnect(ctx, msg, socks5AddressType, bootstrap, decision);
@@ -90,7 +105,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
      * 移除握手 decoder 与自身、激活 relay、回 SUCCESS——全程单线程，无 pipeline 竞态
      */
     private void onConnectSuccess(ChannelHandlerContext ctx, Channel outboundChannel,
-                                  Socks5AddressType socks5AddressType, ProxyDecision decision,
+                                  Socks5AddressType socks5AddressType, RoutingDecision decision,
                                   String dstAddr, int dstPort) {
         if (!ctx.channel().isActive()) {
             //客户端已在出站连接建立期间断开：relay 未激活，其 channelInactive 已过（无级联），直接关闭出站连接防止孤儿化
@@ -118,7 +133,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
     }
 
     private void directConnect(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
-                               Socks5AddressType socks5AddressType, Bootstrap bootstrap, ProxyDecision decision) {
+                               Socks5AddressType socks5AddressType, Bootstrap bootstrap, RoutingDecision decision) {
         log.info("[direct][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
         bootstrap.handler(new ChannelInitializer<SocketChannel>() {
             @Override
@@ -141,7 +156,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
     }
 
     private void proxyConnect(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
-                              Socks5AddressType socks5AddressType, Bootstrap bootstrap, ProxyDecision decision) {
+                              Socks5AddressType socks5AddressType, Bootstrap bootstrap, RoutingDecision decision) {
         log.info("[proxy][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
         bootstrap.handler(new ChannelInitializer<SocketChannel>() {
             @Override

@@ -96,4 +96,82 @@ public class ConfigProperties {
      */
     @Value("${monitor.port:10810}")
     private int monitorPort;
+
+    @Value("${geo.geoip.path:./geoip.dat}")
+    private String geoipPath;
+
+    @Value("${geo.geosite.path:./geosite.dat}")
+    private String geositePath;
+
+    @Value("${geo.geoip.url:https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat}")
+    private String geoipUrl;
+
+    @Value("${geo.geosite.url:https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat}")
+    private String geositeUrl;
+
+    @Value("${geo.update.intervalHours:24}")
+    private int geoUpdateIntervalHours;
+
+    @Value("${geo.download.timeoutMillis:60000}")
+    private int geoDownloadTimeoutMillis;
+
+    @Value("${rules.path:./rules.yml}")
+    private String rulesPath;
+
+    @Value("${dns.servers:}")
+    private String dnsServers;
+
+    @Value("${dns.timeoutMillis:3000}")
+    private long dnsTimeoutMillis;
+
+    @Value("${dns.cacheTtlSeconds:300}")
+    private int dnsCacheTtlSeconds;
+
+    @Value("${dns.resolveIpv6:false}")
+    private boolean dnsResolveIpv6;
+
+    @Value("${routing.mode:}")
+    private String routingMode;
+
+    @Value("${routing.final:}")
+    private String routingFinal;
+
+    @Value("${routing.domainStrategy:}")
+    private String routingDomainStrategy;
+
+    /**
+     * 解析 dns.servers 为地址列表；空字符串表示使用系统 DNS。
+     * 支持 host、host:port、[ipv6]:port 三种写法，默认端口 53。
+     */
+    public java.util.List<java.net.InetSocketAddress> getDnsServerAddresses() {
+        java.util.List<java.net.InetSocketAddress> result = new java.util.ArrayList<>();
+        if (dnsServers == null || dnsServers.trim().isEmpty()) {
+            return result;
+        }
+        for (String item : dnsServers.split(",")) {
+            String value = item.trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            String host = value;
+            int port = 53;
+            if (value.startsWith("[")) {
+                int close = value.indexOf(']');
+                if (close > 0) {
+                    host = value.substring(1, close);
+                    if (value.length() > close + 2 && value.charAt(close + 1) == ':') {
+                        port = Integer.parseInt(value.substring(close + 2));
+                    }
+                }
+            } else {
+                int colon = value.lastIndexOf(':');
+                if (colon > 0 && colon < value.length() - 1) {
+                    host = value.substring(0, colon);
+                    port = Integer.parseInt(value.substring(colon + 1));
+                }
+            }
+            result.add(new java.net.InetSocketAddress(host, port));
+        }
+        return result;
+    }
 }

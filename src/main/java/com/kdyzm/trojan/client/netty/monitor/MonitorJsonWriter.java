@@ -58,7 +58,7 @@ public final class MonitorJsonWriter {
     }
 
     /** 转义引号、反斜杠与控制字符（JSON 规范） */
-    static String escape(String s) {
+    public static String escape(String s) {
         StringBuilder sb = new StringBuilder(s.length() + 8);
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

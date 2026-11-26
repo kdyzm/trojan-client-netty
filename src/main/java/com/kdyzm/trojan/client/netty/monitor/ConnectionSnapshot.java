@@ -1,6 +1,6 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
@@ -21,7 +21,7 @@ public class ConnectionSnapshot {
     private final String protocol;
 
     /** 模式：PROXY / DIRECT / BLOCK */
-    private final ProxyDecision mode;
+    private final RoutingDecision mode;
 
     /** 目标地址（域名或 IP） */
     private final String host;

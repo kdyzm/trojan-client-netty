@@ -1,9 +1,16 @@
 package com.kdyzm.trojan.client.netty.server;
 
-import com.kdyzm.trojan.client.netty.monitor.MonitorServerInitializer;
+import com.kdyzm.trojan.client.netty.geo.GeoManager;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.ConfigUtil;
+import com.kdyzm.trojan.client.netty.routing.RuleEngine;
+import com.kdyzm.trojan.client.netty.rules.ConfigExecutor;
+import com.kdyzm.trojan.client.netty.rules.RoutingRegistry;
+import com.kdyzm.trojan.client.netty.rules.RulesStore;
+import com.kdyzm.trojan.client.netty.rules.RulesWatcher;
+import com.kdyzm.trojan.client.netty.web.AdminHttpHandler;
+import com.kdyzm.trojan.client.netty.web.AdminServerInitializer;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
@@ -37,6 +44,18 @@ public class NettyServer implements DisposableBean {
 
     private final TrafficMonitor trafficMonitor;
 
+    private final RuleEngine ruleEngine;
+
+    private final RulesStore rulesStore;
+
+    private final GeoManager geoManager;
+
+    private final RulesWatcher rulesWatcher;
+
+    private final ConfigExecutor configExecutor;
+
+    private final RoutingRegistry routingRegistry;
+
     private EventLoopGroup clientWorkGroup;
 
     private EventLoopGroup bossGroup;
@@ -46,13 +65,26 @@ public class NettyServer implements DisposableBean {
     /** 已 bind 的 server channel，destroy 时逐一关闭以解除 closeFuture 阻塞 */
     private final List<Channel> serverChannels = new ArrayList<>();
 
-    public NettyServer(ConfigProperties configProperties, ConfigUtil configUtil, TrafficMonitor trafficMonitor) {
+    public NettyServer(ConfigProperties configProperties, ConfigUtil configUtil,
+                       TrafficMonitor trafficMonitor, RuleEngine ruleEngine,
+                       RulesStore rulesStore, GeoManager geoManager,
+                       RulesWatcher rulesWatcher, ConfigExecutor configExecutor,
+                       RoutingRegistry routingRegistry) {
         this.configProperties = configProperties;
         this.configUtil = configUtil;
         this.trafficMonitor = trafficMonitor;
+        this.ruleEngine = ruleEngine;
+        this.rulesStore = rulesStore;
+        this.geoManager = geoManager;
+        this.rulesWatcher = rulesWatcher;
+        this.configExecutor = configExecutor;
+        this.routingRegistry = routingRegistry;
     }
 
-    public void start() throws InterruptedException {
+    public void start() throws Exception {
+        rulesStore.initialize();
+        geoManager.initialize();
+        rulesWatcher.start();
         clientWorkGroup = new NioEventLoopGroup();
         bossGroup = new NioEventLoopGroup();
         workerGroup = new NioEventLoopGroup();
@@ -62,7 +94,8 @@ public class NettyServer implements DisposableBean {
                     .channel(NioServerSocketChannel.class)
                     .option(ChannelOption.SO_BACKLOG, 512)
                     .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1000)
-                    .childHandler(new NettyServerInitializer(clientWorkGroup, configProperties, configUtil, trafficMonitor));
+                    .childHandler(new NettyServerInitializer(clientWorkGroup, configProperties, configUtil,
+                            trafficMonitor, ruleEngine));
             ChannelFuture socks5Future = bootstrap.bind(configProperties.getSocks5Port()).sync();
             log.info("socks5 netty server has started on port {}", configProperties.getSocks5Port());
             ChannelFuture httpFuture = bootstrap.bind(configProperties.getHttpPort()).sync();
@@ -92,19 +125,21 @@ public class NettyServer implements DisposableBean {
             return;
         }
         try {
+            AdminHttpHandler adminHandler = new AdminHttpHandler(trafficMonitor, rulesStore,
+                    geoManager, configExecutor, routingRegistry);
             ServerBootstrap monitorBootstrap = new ServerBootstrap();
             monitorBootstrap.group(bossGroup, workerGroup)
                     .channel(NioServerSocketChannel.class)
-                    .childHandler(new MonitorServerInitializer(trafficMonitor));
+                    .childHandler(new AdminServerInitializer(adminHandler));
             ChannelFuture future = monitorBootstrap.bind(
                     new InetSocketAddress(configProperties.getMonitorHost(),
                             configProperties.getMonitorPort())).sync();
             serverChannels.add(future.channel());
-            log.info("monitor server has started on {}:{}", configProperties.getMonitorHost(),
+            log.info("monitor/admin server has started on {}:{}", configProperties.getMonitorHost(),
                     configProperties.getMonitorPort());
         } catch (Exception e) {
-            log.warn("monitor server 启动失败（不影响代理服务）: {}:{}", configProperties.getMonitorHost(),
-                    configProperties.getMonitorPort(), e);
+            log.warn("monitor/admin server 启动失败（不影响代理服务）: {}:{}",
+                    configProperties.getMonitorHost(), configProperties.getMonitorPort(), e);
         }
     }
 
@@ -115,6 +150,8 @@ public class NettyServer implements DisposableBean {
     @Override
     public void destroy() {
         log.info("netty server is shutting down ......");
+        rulesWatcher.close();
+        geoManager.close();
         for (Channel serverChannel : serverChannels) {
             serverChannel.close();
         }

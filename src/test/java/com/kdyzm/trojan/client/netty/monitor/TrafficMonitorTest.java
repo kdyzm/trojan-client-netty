@@ -1,6 +1,6 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import org.junit.Test;
 
 import java.util.List;
@@ -25,10 +25,10 @@ public class TrafficMonitorTest {
     public void testSnapshotFiltersUntargetedAndReturnsCopies() {
         TrafficMonitor monitor = new TrafficMonitor();
         TrafficCounter withTarget = monitor.createCounter("127.0.0.1:1000");
-        withTarget.setTarget("socks5", ProxyDecision.PROXY, "example.com", 443);
+        withTarget.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
         monitor.createCounter("127.0.0.1:1001"); //无目标，不应出现在快照
         TrafficCounter other = monitor.createCounter("127.0.0.1:1002");
-        other.setTarget("http", ProxyDecision.DIRECT, "baidu.com", 80);
+        other.setTarget("http", RoutingDecision.DIRECT, "baidu.com", 80);
         other.addUp(9);
 
         List<ConnectionSnapshot> snapshots = monitor.snapshot();
@@ -44,7 +44,7 @@ public class TrafficMonitorTest {
     public void testRemoveCounterIsIdempotent() {
         TrafficMonitor monitor = new TrafficMonitor();
         TrafficCounter counter = monitor.createCounter("127.0.0.1:2000");
-        counter.setTarget("http", ProxyDecision.PROXY, "h", 80);
+        counter.setTarget("http", RoutingDecision.PROXY, "h", 80);
         assertEquals(1, monitor.snapshot().size());
         monitor.removeCounter(counter.getId());
         assertEquals(0, monitor.snapshot().size());

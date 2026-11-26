@@ -11,3 +11,9 @@ docs/
 # MCP 配置（含数据库连接信息，不提交）
 .mcp.json
 .playwright-mcp/
+rules.yml
+geoip.dat
+geosite.dat
+geo-meta.properties
+*.tmp
+*.bak

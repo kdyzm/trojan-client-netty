@@ -1,6 +1,6 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -20,13 +20,13 @@ public class TrafficCounter {
 
         private final String protocol;
 
-        private final ProxyDecision mode;
+        private final RoutingDecision mode;
 
         private final String host;
 
         private final int port;
 
-        Target(String protocol, ProxyDecision mode, String host, int port) {
+        Target(String protocol, RoutingDecision mode, String host, int port) {
             this.protocol = protocol;
             this.mode = mode;
             this.host = host;
@@ -59,7 +59,7 @@ public class TrafficCounter {
     /**
      * 设置连接目标（协议/模式/主机/端口）；host 为 null 或空串时忽略（保持未设目标）
      */
-    public void setTarget(String protocol, ProxyDecision mode, String host, int port) {
+    public void setTarget(String protocol, RoutingDecision mode, String host, int port) {
         if (host == null || host.isEmpty()) {
             return;
         }

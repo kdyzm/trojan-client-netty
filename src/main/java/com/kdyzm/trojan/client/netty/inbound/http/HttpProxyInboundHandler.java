@@ -6,8 +6,8 @@ import com.kdyzm.trojan.client.netty.inbound.RelayHandler;
 import com.kdyzm.trojan.client.netty.models.HostPort;
 import com.kdyzm.trojan.client.netty.monitor.ConnectionTrafficHandler;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
-import com.kdyzm.trojan.client.netty.router.ProxyDecision;
-import com.kdyzm.trojan.client.netty.router.ProxyRouter;
+import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
+import com.kdyzm.trojan.client.netty.routing.RuleEngine;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.util.IpUtil;
 import com.kdyzm.trojan.client.netty.util.SslUtil;
@@ -19,6 +19,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.*;
+import io.netty.util.ReferenceCountUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -41,7 +42,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
      */
     private static final int CONNECT_TIMEOUT_MILLIS = 2000;
 
-    private final ProxyRouter proxyRouter;
+    private final RuleEngine ruleEngine;
 
     private final ConfigProperties configProperties;
 
@@ -61,9 +62,9 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
     /** 连接建立是否成功（失败后 pending 释放、不再追加） */
     private boolean connectSettled;
 
-    public HttpProxyInboundHandler(ProxyRouter proxyRouter, ConfigProperties configProperties,
+    public HttpProxyInboundHandler(RuleEngine ruleEngine, ConfigProperties configProperties,
                                    EventLoopGroup eventExecutors, RelayHandler relayHandler) {
-        this.proxyRouter = proxyRouter;
+        this.ruleEngine = ruleEngine;
         this.configProperties = configProperties;
         this.eventExecutors = eventExecutors;
         this.relayHandler = relayHandler;
@@ -93,52 +94,76 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
     private void handleFirstRequest(ChannelHandlerContext ctx, HttpRequest req) {
         HttpMethod method = req.method();
         HostPort hostPort = parseHostHeader(req.headers().get("Host"));
-        String host = hostPort.getHost();
-        int port = hostPort.getPort();
-        ProxyDecision decision = proxyRouter.decide(host);
-        if (decision == ProxyDecision.BLOCK) {
-            log.info("{} 地址在黑名单中，拒绝连接", host);
-            //黑名单：同线程直接改链（channelRead0 执行于客户端 eventLoop），拦截页面接管。
-            //静态链的 relay 必须先于自身移除：本 handler 移除后 fireChannelRead 从原 next 继续，
-            //relay 不先移除会拦在黑名单前把请求释放（与 Task 3 审查发现的 socks5 回归同类）
+        final String host = hostPort.getHost();
+        int parsedPort = hostPort.getPort();
+        final int port;
+        if (method.equals(HttpMethod.CONNECT)) {
+            port = parsedPort == -1 ? 443 : parsedPort;
+            pending = null;
+        } else {
+            port = parsedPort == -1 ? 80 : parsedPort;
+            requestEncoderChannel = new EmbeddedChannel(new HttpRequestEncoder());
+            pending = Unpooled.buffer();
+            appendPending(req);
+        }
+        final HttpVersion version = req.protocolVersion();
+        // HttpRequest 接口本身不是 ReferenceCounted（仅 FullHttpRequest 是），用 ReferenceCountUtil 兜底
+        ReferenceCountUtil.retain(req);
+        ruleEngine.decide(host, port).whenComplete((decision, error) ->
+                ctx.executor().execute(() -> {
+                    if (error != null) {
+                        ReferenceCountUtil.release(req);
+                        onConnectFailure(ctx, host, port);
+                        return;
+                    }
+                    handleDecision(ctx, req, method, version, host, port, decision);
+                }));
+    }
+
+    private void handleDecision(ChannelHandlerContext ctx, HttpRequest req, HttpMethod method,
+                                HttpVersion version, String host, int port, RoutingDecision decision) {
+        if (!ctx.channel().isActive()) {
+            ReferenceCountUtil.release(req);
+            releasePending();
+            return;
+        }
+        if (decision == RoutingDecision.BLOCK) {
+            log.info("{} 地址被规则拒绝", host);
+            releasePending();
             ctx.pipeline().remove(RelayHandler.class);
             ctx.pipeline().addLast(new BlackListInboundHandler());
             ctx.pipeline().remove(HttpProxyInboundHandler.class);
             ctx.pipeline().fireChannelRead(req);
-            //端口归一化：与成功路径展示一致（CONNECT 默认 443，其余默认 80），避免监控页显示 : -1
-            if (port == -1) {
-                port = method.equals(HttpMethod.CONNECT) ? 443 : 80;
-            }
-            //补全监控计数目标：黑名单拦截同样在监控页展示（模式=BLOCK，字节统计仅拦截页回放）
             TrafficCounter counter = ctx.channel().attr(ConnectionTrafficHandler.COUNTER_KEY).get();
             if (counter != null) {
-                counter.setTarget("http", ProxyDecision.BLOCK, host, port);
+                counter.setTarget("http", RoutingDecision.BLOCK, host, port);
             }
             return;
         }
-        //初始化请求暂存：普通请求头编码入缓冲；CONNECT 无体
+        ReferenceCountUtil.release(req);
         if (method.equals(HttpMethod.CONNECT)) {
-            if (port == -1) {
-                port = 443;
-            }
-            pending = null;
-            if (decision == ProxyDecision.PROXY) {
-                proxyConnectTunnel(decision, ctx, host, port, req.protocolVersion());
+            if (decision == RoutingDecision.PROXY) {
+                proxyConnectTunnel(decision, ctx, host, port, version);
             } else {
-                directConnectTunnel(decision, ctx, host, port, req.protocolVersion());
+                directConnectTunnel(decision, ctx, host, port, version);
             }
         } else {
-            if (port == -1) {
-                port = 80;
-            }
-            requestEncoderChannel = new EmbeddedChannel(new HttpRequestEncoder());
-            pending = Unpooled.buffer();
-            appendPending(req);
-            if (decision == ProxyDecision.PROXY) {
+            if (decision == RoutingDecision.PROXY) {
                 proxyConnectHttp(decision, ctx, host, port);
             } else {
                 directConnectHttp(decision, ctx, host, port);
             }
+        }
+    }
+
+    private void releasePending() {
+        if (pending != null) {
+            pending.release();
+            pending = null;
+        }
+        if (requestEncoderChannel != null) {
+            requestEncoderChannel.finishAndReleaseAll();
+            requestEncoderChannel = null;
         }
     }
 
@@ -147,7 +172,10 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         if (requestEncoderChannel == null) {
             return;
         }
-        requestEncoderChannel.writeOutbound(obj);
+        // HttpRequestEncoder 编码完成后会释放入参；先 retain 抵消其消耗，
+        // 否则引用计数对象（FullHttpRequest / HttpContent）会被提前释放，导致后续 retain/release 越界。
+        // 普通 HttpRequest 为非引用计数对象，retain/release 均为空操作，行为不变。
+        requestEncoderChannel.writeOutbound(ReferenceCountUtil.retain(obj));
         Object encoded;
         while ((encoded = requestEncoderChannel.readOutbound()) != null) {
             ByteBuf buf = (ByteBuf) encoded;
@@ -161,7 +189,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
      * 普通请求先写出暂存的头部字节，再切换 pipeline 为字节透传并激活 relay
      */
     private void activateRelay(ChannelHandlerContext ctx, Channel outboundChannel, boolean tunnel,
-                               ProxyDecision decision, String host, int port) {
+                               RoutingDecision decision, String host, int port) {
         if (!ctx.channel().isActive()) {
             //客户端已在出站连接建立期间断开：relay 未激活，其 channelInactive 已过（无级联），
             //释放暂存数据并关闭出站连接，防止孤儿化
@@ -224,7 +252,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
                 .connect();
     }
 
-    private void proxyConnectTunnel(ProxyDecision decision, ChannelHandlerContext ctx, String host, int port,
+    private void proxyConnectTunnel(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port,
                                     HttpVersion version) {
         log.info("[proxy][connect] {}:{}", host, port);
         int atyp = IpUtil.parseAddress(host).byteValue();
@@ -254,7 +282,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         });
     }
 
-    private void directConnectTunnel(ProxyDecision decision, ChannelHandlerContext ctx, String host, int port,
+    private void directConnectTunnel(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port,
                                      HttpVersion version) {
         log.info("[direct][connect] {}:{}", host, port);
         ChannelFuture future = connectOutbound(host, port, new ChannelInitializer<SocketChannel>() {
@@ -277,7 +305,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         });
     }
 
-    private void proxyConnectHttp(ProxyDecision decision, ChannelHandlerContext ctx, String host, int port) {
+    private void proxyConnectHttp(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port) {
         log.info("[proxy][http] {}:{}", host, port);
         int atyp = IpUtil.parseAddress(host).byteValue();
         ChannelFuture future = connectOutbound(configProperties.getTrojanServerHost(),
@@ -301,7 +329,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         });
     }
 
-    private void directConnectHttp(ProxyDecision decision, ChannelHandlerContext ctx, String host, int port) {
+    private void directConnectHttp(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port) {
         log.info("[direct][http] {}:{}", host, port);
         ChannelFuture future = connectOutbound(host, port, new ChannelInitializer<SocketChannel>() {
             @Override
