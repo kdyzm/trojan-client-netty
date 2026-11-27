@@ -102,6 +102,8 @@ public class NettyServer implements DisposableBean {
             log.info("http netty server has started on port {}", configProperties.getHttpPort());
             serverChannels.add(socks5Future.channel());
             serverChannels.add(httpFuture.channel());
+            //端口就绪后再触发缺失 dat 的启动下载：使用“本地 HTTP 代理”模式时本机代理已可用
+            geoManager.downloadIfMissing();
             startMonitorServer();
             socks5Future.channel().closeFuture().sync();
             httpFuture.channel().closeFuture().sync();

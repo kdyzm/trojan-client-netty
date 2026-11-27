@@ -1,8 +1,10 @@
 package com.kdyzm.trojan.client.netty.web;
 
 import com.kdyzm.trojan.client.netty.geo.GeoAdmin;
+import com.kdyzm.trojan.client.netty.geo.GeoDownloadSettings;
 import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
+import com.kdyzm.trojan.client.netty.geo.GeoUpdateRecord;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
@@ -26,6 +28,7 @@ import java.io.File;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -35,6 +38,9 @@ public class AdminHttpHandlerTest {
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
     private static final class FakeGeoAdmin implements GeoAdmin {
+        private GeoDownloadSettings settings = GeoDownloadSettings.direct();
+        private java.util.List<GeoUpdateRecord> history = Collections.emptyList();
+
         @Override
         public GeoStatus status() {
             return new GeoStatus(false, null, 0L,
@@ -47,12 +53,37 @@ public class AdminHttpHandlerTest {
         public boolean updateNow() {
             return true;
         }
+
+        @Override
+        public GeoDownloadSettings downloadSettings() {
+            return settings;
+        }
+
+        @Override
+        public void saveDownloadSettings(String mode, String proxyUrl, String username,
+                                         String password, boolean clearPassword) {
+            String effective = clearPassword || password == null || password.isEmpty()
+                    ? "" : password;
+            settings = new GeoDownloadSettings(GeoDownloadSettings.Mode.parse(mode),
+                    proxyUrl, username, effective);
+        }
+
+        @Override
+        public java.util.List<GeoUpdateRecord> updateHistory(int limit) {
+            return history;
+        }
+
+        @Override
+        public String localProxyUrl() {
+            return "http://127.0.0.1:10809";
+        }
     }
 
     private static final class Fixture {
         private final ConfigExecutor executor = new ConfigExecutor();
         private final RoutingRegistry registry = new RoutingRegistry();
         private final RulesStore store;
+        private final FakeGeoAdmin geoAdmin;
         private final AdminHttpHandler handler;
 
         private Fixture(File root) throws Exception {
@@ -62,7 +93,8 @@ public class AdminHttpHandlerTest {
             TrafficMonitor monitor = new TrafficMonitor();
             TrafficCounter counter = monitor.createCounter("127.0.0.1:9999");
             counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
-            handler = new AdminHttpHandler(monitor, store, new FakeGeoAdmin(), executor, registry);
+            geoAdmin = new FakeGeoAdmin();
+            handler = new AdminHttpHandler(monitor, store, geoAdmin, executor, registry);
         }
     }
 
@@ -184,6 +216,62 @@ public class AdminHttpHandlerTest {
         String json = response.content().toString(CharsetUtil.UTF_8);
         assertTrue(json.contains("\"geoip\":[]"));
         assertTrue(json.contains("\"geosite\":[]"));
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoSettingsRoundTrip() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FakeGeoAdmin geoAdmin = (FakeGeoAdmin) fixture.geoAdmin;
+
+        FullHttpResponse initial = request(fixture.handler, get("/api/geo/settings"));
+        assertEquals(HttpResponseStatus.OK, initial.status());
+        String initialJson = initial.content().toString(CharsetUtil.UTF_8);
+        assertTrue(initialJson.contains("\"mode\":\"direct\""));
+        assertTrue(initialJson.contains("\"passwordSet\":false"));
+        assertTrue(initialJson.contains("\"localProxyUrl\":\"http://127.0.0.1:10809\""));
+        initial.release();
+
+        FullHttpResponse saved = request(fixture.handler, post("/api/geo/settings",
+                "mode=custom-http&proxyUrl=http%3A%2F%2F127.0.0.1%3A7890&proxyUsername=u&proxyPassword=p",
+                true));
+        assertEquals(HttpResponseStatus.OK, saved.status());
+        saved.release();
+
+        FullHttpResponse read = request(fixture.handler, get("/api/geo/settings"));
+        String json = read.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"mode\":\"custom-http\""));
+        assertTrue(json.contains("\"proxyUrl\":\"http://127.0.0.1:7890\""));
+        assertTrue(json.contains("\"passwordSet\":true"));
+        assertFalse("API 不能回显密码", json.contains("\"p\""));
+        read.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoSettingsInvalidModeRejected() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse response = request(fixture.handler,
+                post("/api/geo/settings", "mode=socks5", true));
+        assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoHistoryApi() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FakeGeoAdmin geoAdmin = (FakeGeoAdmin) fixture.geoAdmin;
+        geoAdmin.history = Collections.singletonList(new GeoUpdateRecord(
+                1000L, GeoUpdateRecord.TRIGGER_MANUAL, true, 25L, 10L, 20L, "direct", null));
+
+        FullHttpResponse response = request(fixture.handler, get("/api/geo/history?limit=10"));
+        assertEquals(HttpResponseStatus.OK, response.status());
+        String json = response.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"trigger\":\"manual\""));
+        assertTrue(json.contains("\"success\":true"));
+        assertTrue(json.contains("\"geoipBytes\":10"));
         response.release();
         fixture.executor.destroy();
     }

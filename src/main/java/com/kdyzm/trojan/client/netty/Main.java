@@ -2,6 +2,7 @@ package com.kdyzm.trojan.client.netty;
 
 import com.kdyzm.trojan.client.netty.bootstrap.DataDirectory;
 import com.kdyzm.trojan.client.netty.config.Config;
+import com.kdyzm.trojan.client.netty.geo.HttpGeoDownloader;
 import com.kdyzm.trojan.client.netty.server.NettyServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,6 +15,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 public class Main {
 
     public static void main(String[] args) {
+        //必须在任何 HttpURLConnection 初始化前放开隧道 Basic 认证，否则带认证的 HTTPS 代理下载会 407
+        HttpGeoDownloader.enableTunnelingBasicAuth();
         //先定位数据目录并写入系统属性：logback/config.yml 都依赖它，必须在任何 logger 之前执行
         DataDirectory.bootstrap();
         Logger log = LoggerFactory.getLogger(Main.class);

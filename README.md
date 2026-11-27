@@ -131,6 +131,8 @@ docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 1081
 |data/pac.txt|默认的地址行为控制名单（v7.0 起仅用于首次迁移，可为空）|
 |data/rules.yml|规则路由配置文件，v7.0 起实际生效的规则来源，首次启动时由 pac.txt 迁移生成（详见下文《4.rules.yml》）|
 |data/geoip.dat / data/geosite.dat / data/geo-meta.properties|GeoIP / GeoSite 数据与元信息，可在配置页手动或定时更新（详见下文《四、网页配置与 Geo 数据》）|
+|data/geo-settings.yml|Geo 下载方式设置（直连 / 本地 HTTP 代理 / 自定义 HTTP 代理，含可选的代理用户名密码），由配置页保存|
+|data/geo-history.jsonl|Geo 更新历史（JSON Lines），最多保留最近 100 条，由配置页展示|
 |data/logs/|运行日志|
 
 > 所有相对路径均相对数据目录（默认 `./data`）。旧版根目录散放的文件需要手动迁移，见上文《从旧版（根目录散放）迁移》。
@@ -232,6 +234,13 @@ rules:
 - 规则配置：`http://127.0.0.1:10810/config`
 - 配置页可编辑规则、模式、final、域名策略，并手动或定时更新 `geoip.dat` / `geosite.dat`。
 - 默认 Geo 源为 `Loyalsoldier/v2ray-rules-dat` 的 GitHub Releases，可在 `config.yml` 中用 `geo.geoip.url` / `geo.geosite.url` 替换为镜像。
+- Geo 页签的“下载设置”可选择下载方式：
+  - `直连下载`：直接访问 Geo 源；
+  - `本地 HTTP 代理`：通过本机正在运行的 HTTP 代理端口（`server.port.http`）下载，适合需要经代理访问 GitHub 的环境；
+  - `自定义 HTTP 代理`：填写 `http://host:port`，可选填写代理用户名/密码（HTTP Basic）。密码保存后不会回显；留空表示保持原密码，勾选“清除已保存密码”可删除。修改用户名后留空密码会清除旧密码，避免把旧密码配给新用户名。
+  - 使用带认证的 HTTP 代理下载 `https://` 源时，程序会在启动早期放开 JDK 8 默认禁用的 CONNECT 隧道 Basic 认证（`jdk.http.auth.tunneling.disabledSchemes`）；如你在启动参数中显式设置了该属性，则尊重你的设置。
+  - 设置保存在 `data/geo-settings.yml`，下次下载生效。首次启动且 dat 缺失时，下载会推迟到代理端口绑定完成后执行，因此“本地 HTTP 代理”模式在首次启动时也可用。
+- 每次启动下载、定时更新或手动更新都会向 `data/geo-history.jsonl` 追加一条 JSON 记录（时间、触发方式、结果、耗时、两个文件大小、下载方式、错误信息），最多保留 100 条，配置页 Geo 页签底部展示最近 50 条。
 - `config.yml` 新增可选配置（不写则使用下述默认/兜底值）：
 
 ```yaml
@@ -267,4 +276,6 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 上面 `rules.path`、`geo.geoip.path`、`geo.geosite.path` 的相对路径同样以数据目录为基准，默认即 `data/rules.yml`、`data/geoip.dat`、`data/geosite.dat`。
 
 > 安全提示：配置接口复用 `monitor.host` / `monitor.port`，默认只绑定 `127.0.0.1`。若把 `monitor.host` 改为 `0.0.0.0`，局域网内任何人都能访问配置页并修改规则；程序没有账号认证，请勿在不可信网络暴露该端口。写接口要求 `X-Routing-Admin: 1` 请求头，可阻止跨站伪造，但不能替代网络层访问控制。请使用 IP 或 localhost 访问管理页，不要使用域名（防 DNS rebinding）。
+
+> Geo 下载设置里的代理密码以明文保存在 `data/geo-settings.yml`，请像 `config.yml` 一样保护数据目录，不要提交到版本库或分享给他人。
 

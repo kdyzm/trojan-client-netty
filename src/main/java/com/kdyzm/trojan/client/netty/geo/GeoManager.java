@@ -39,6 +39,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     private final RoutingRegistry registry;
     private final ConfigExecutor configExecutor;
     private final GeoDownloader downloader;
+    private final GeoDownloadSettingsStore settingsStore;
+    private final GeoHistoryStore historyStore;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "geo-scheduler");
         thread.setDaemon(true);
@@ -61,41 +63,68 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     private final Properties meta = new Properties();
 
     public GeoManager(ConfigProperties properties, DataPaths dataPaths, RoutingRegistry registry,
-                      ConfigExecutor configExecutor, GeoDownloader downloader) {
+                      ConfigExecutor configExecutor, GeoDownloader downloader,
+                      GeoDownloadSettingsStore settingsStore, GeoHistoryStore historyStore) {
         this.properties = properties;
         this.dataPaths = dataPaths;
         this.registry = registry;
         this.configExecutor = configExecutor;
         this.downloader = downloader;
+        this.settingsStore = settingsStore;
+        this.historyStore = historyStore;
     }
 
+    /**
+     * 加载本地数据并启动定时任务；缺失 dat 的首次下载见 {@link #downloadIfMissing()}，
+     * 必须由启动入口在代理端口 bind 完成后调用。
+     */
     public void initialize() {
         loadMeta();
         GeoData initial = loadFromDisk();
         registry.rebuildGeo(initial);
-        boolean missing = !Files.exists(dataPaths.geoipFile())
-                || !Files.exists(dataPaths.geositeFile());
-        if (missing) {
-            updateNow();
-        }
         if (properties.getGeoUpdateIntervalHours() > 0) {
-            scheduler.scheduleWithFixedDelay(this::updateNow,
+            scheduler.scheduleWithFixedDelay(
+                    () -> updateNow(GeoUpdateRecord.TRIGGER_SCHEDULED),
                     properties.getGeoUpdateIntervalHours(), properties.getGeoUpdateIntervalHours(), TimeUnit.HOURS);
         }
     }
 
+    /**
+     * 端口就绪后调用：dat 缺失时触发一次启动下载。
+     * 延迟到 bind 之后，保证“本地 HTTP 代理”模式首次下载时本机代理已经可用。
+     */
+    public void downloadIfMissing() {
+        boolean missing = !Files.exists(dataPaths.geoipFile())
+                || !Files.exists(dataPaths.geositeFile());
+        if (missing) {
+            updateNow(GeoUpdateRecord.TRIGGER_STARTUP);
+        }
+    }
+
     public boolean updateNow() {
+        return updateNow(GeoUpdateRecord.TRIGGER_MANUAL);
+    }
+
+    public boolean updateNow(String trigger) {
         if (closed) {
             return false;
         }
         if (!updating.compareAndSet(false, true)) {
             return false;
         }
+        final long startedAt = System.currentTimeMillis();
+        final GeoDownloadSettings settings = settingsStore.current();
+        final String mode = settings.getMode().wireName();
         try {
             downloadExecutor.execute(() -> {
+                long geoipSize = 0L;
+                long geositeSize = 0L;
                 try {
-                    byte[] geoipBytes = downloader.download(properties.getGeoipUrl(), MAX_GEO_BYTES);
-                    byte[] geositeBytes = downloader.download(properties.getGeositeUrl(), MAX_GEO_BYTES);
+                    //一次更新内使用同一份设置快照，避免两次下载中途切换代理导致历史记录与实际不符
+                    byte[] geoipBytes = downloader.download(properties.getGeoipUrl(), MAX_GEO_BYTES, settings);
+                    byte[] geositeBytes = downloader.download(properties.getGeositeUrl(), MAX_GEO_BYTES, settings);
+                    geoipSize = geoipBytes.length;
+                    geositeSize = geositeBytes.length;
                     Map<String, GeoIpEntry> ipEntries = GeoProtoDecoder.decodeGeoIp(geoipBytes);
                     Map<String, java.util.List<GeoDomain>> siteEntries = GeoProtoDecoder.decodeGeoSite(geositeBytes);
                     if (ipEntries.isEmpty() || siteEntries.isEmpty()) {
@@ -103,6 +132,8 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
                     }
                     byte[] ipSha = sha256(geoipBytes);
                     byte[] siteSha = sha256(geositeBytes);
+                    final long finalIpSize = geoipSize;
+                    final long finalSiteSize = geositeSize;
                     configExecutor.submitAndWait(() -> {
                         synchronized (applyLock) {
                             replaceGeoFiles(geoipBytes, geositeBytes);
@@ -115,9 +146,11 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
                         return null;
                     }, APPLY_TIMEOUT_MILLIS);
                     log.info("Geo 数据更新完成");
+                    appendHistory(trigger, true, startedAt, finalIpSize, finalSiteSize, mode, null);
                 } catch (Exception e) {
                     lastError = e.getMessage();
                     log.warn("Geo 数据更新失败，保留旧文件: {}", e.getMessage());
+                    appendHistory(trigger, false, startedAt, geoipSize, geositeSize, mode, e.getMessage());
                 } finally {
                     updating.set(false);
                 }
@@ -128,6 +161,42 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
             return false;
         }
         return true;
+    }
+
+    @Override
+    public GeoDownloadSettings downloadSettings() {
+        return settingsStore.current();
+    }
+
+    @Override
+    public void saveDownloadSettings(String mode, String proxyUrl, String username,
+                                     String password, boolean clearPassword) throws IOException {
+        settingsStore.saveFromApi(mode, proxyUrl, username, password, clearPassword);
+    }
+
+    @Override
+    public java.util.List<GeoUpdateRecord> updateHistory(int limit) {
+        return historyStore.recent(limit);
+    }
+
+    @Override
+    public String localProxyUrl() {
+        Integer port = properties.getHttpPort();
+        return port == null ? null : "http://127.0.0.1:" + port;
+    }
+
+    /**
+     * 历史记录属于旁路信息，写入失败不能影响下载结果，也不能让异常逃出定时任务
+     * （ScheduledExecutorService 一旦收到异常会取消后续所有执行）。
+     */
+    private void appendHistory(String trigger, boolean success, long startedAt,
+                               long geoipSize, long geositeSize, String mode, String error) {
+        try {
+            historyStore.append(new GeoUpdateRecord(System.currentTimeMillis(), trigger, success,
+                    System.currentTimeMillis() - startedAt, geoipSize, geositeSize, mode, error));
+        } catch (RuntimeException e) {
+            log.warn("写入 Geo 更新历史失败: {}", e.getMessage());
+        }
     }
 
     public GeoStatus status() {

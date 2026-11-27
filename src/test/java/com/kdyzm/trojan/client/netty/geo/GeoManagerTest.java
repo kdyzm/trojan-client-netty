@@ -85,14 +85,20 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
-                registry, executor, downloader);
+        GeoManager manager = manager(props, registry, executor, downloader);
         try {
             manager.initialize();
+            manager.downloadIfMissing();
             waitUntilIdle(manager);
             assertTrue(new File(props.getGeositePath()).exists());
             assertTrue(registry.current().getGeoData().matchSite("cn", "www.baidu.com"));
+            java.util.List<GeoUpdateRecord> history = manager.updateHistory(10);
+            assertEquals(1, history.size());
+            assertEquals(GeoUpdateRecord.TRIGGER_STARTUP, history.get(0).getTrigger());
+            assertTrue(history.get(0).isSuccess());
+            assertEquals("direct", history.get(0).getMode());
+            assertEquals(geoIpData().length, history.get(0).getGeoipBytes());
+            assertEquals(geoSiteData().length, history.get(0).getGeositeBytes());
         } finally {
             manager.close();
             executor.destroy();
@@ -107,15 +113,48 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> { throw new IOException("network down"); };
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
-                registry, executor, downloader);
+        GeoManager manager = manager(props, registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());
             waitUntilIdle(manager);
             assertTrue(new File(props.getGeositePath()).exists());
             assertNotNull(manager.status().getLastError());
+            java.util.List<GeoUpdateRecord> history = manager.updateHistory(10);
+            assertEquals(1, history.size());
+            assertFalse(history.get(0).isSuccess());
+            assertEquals("network down", history.get(0).getError());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testHistoryFailureDoesNotFailUpdate() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        File base = tempFolder.getRoot();
+        GeoDownloadSettingsStore settingsStore =
+                new GeoDownloadSettingsStore(new File(base, "geo-settings.yml").toPath());
+        GeoHistoryStore failingHistory = new GeoHistoryStore(new File(base, "geo-history.jsonl").toPath()) {
+            @Override
+            public synchronized void append(GeoUpdateRecord record) {
+                throw new IllegalStateException("history down");
+            }
+        };
+        GeoManager manager = new GeoManager(props, new DataPaths(props, base.getAbsolutePath()),
+                registry, executor, downloader, settingsStore, failingHistory);
+        try {
+            manager.initialize();
+            manager.downloadIfMissing();
+            waitUntilIdle(manager);
+            assertTrue(new File(props.getGeositePath()).exists());
+            assertTrue(new File(props.getGeoipPath()).exists());
+            assertEquals(null, manager.status().getLastError());
+            assertTrue(registry.current().getGeoData().matchSite("cn", "www.baidu.com"));
         } finally {
             manager.close();
             executor.destroy();
@@ -140,9 +179,7 @@ public class GeoManagerTest {
         };
         Files.write(new File(props.getGeositePath()).toPath(), geoSiteData());
         Files.write(new File(props.getGeoipPath()).toPath(), geoIpData());
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
-                registry, executor, downloader);
+        GeoManager manager = manager(props, registry, executor, downloader);
         try {
             assertTrue(manager.updateNow());
             assertTrue(started.await(2, TimeUnit.SECONDS));
@@ -166,9 +203,7 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? newSite : newIp;
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
-                registry, executor, downloader);
+        GeoManager manager = manager(props, registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());
@@ -219,9 +254,7 @@ public class GeoManagerTest {
         RoutingRegistry registry = registryWithGeoRules();
         ConfigExecutor executor = new ConfigExecutor();
         GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, tempFolder.getRoot().getAbsolutePath()),
-                registry, executor, downloader);
+        GeoManager manager = manager(props, registry, executor, downloader);
         try {
             manager.initialize();
             assertTrue(manager.updateNow());
@@ -264,8 +297,7 @@ public class GeoManagerTest {
         GeoDownloader downloader = (url, maxBytes) -> {
             throw new IOException("不应触发下载");
         };
-        GeoManager manager = new GeoManager(props,
-                new DataPaths(props, data.getAbsolutePath()), registry, executor, downloader);
+        GeoManager manager = manager(props, data.getAbsolutePath(), registry, executor, downloader);
         try {
             manager.initialize();
             GeoStatus status = manager.status();
@@ -276,6 +308,19 @@ public class GeoManagerTest {
             manager.close();
             executor.destroy();
         }
+    }
+
+    private GeoManager manager(ConfigProperties props, RoutingRegistry registry,
+                               ConfigExecutor executor, GeoDownloader downloader) throws Exception {
+        return manager(props, tempFolder.getRoot().getAbsolutePath(), registry, executor, downloader);
+    }
+
+    private GeoManager manager(ConfigProperties props, String dataDir, RoutingRegistry registry,
+                               ConfigExecutor executor, GeoDownloader downloader) {
+        File base = new File(dataDir);
+        return new GeoManager(props, new DataPaths(props, dataDir), registry, executor, downloader,
+                new GeoDownloadSettingsStore(new File(base, "geo-settings.yml").toPath()),
+                new GeoHistoryStore(new File(base, "geo-history.jsonl").toPath()));
     }
 
     private void waitUntilIdle(GeoManager manager) throws Exception {

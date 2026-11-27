@@ -189,6 +189,59 @@
     font-family: var(--serif); font-size: 18px; font-weight: 400;
     margin: 0 0 8px;
   }
+  .geo-download { border-top: 1px solid var(--ink); padding-top: 12px; margin-bottom: 22px; }
+  .geo-download-head, .geo-history-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  .geo-download-head .hint, .geo-history-head .hint {
+    text-align: right; overflow-wrap: anywhere;
+  }
+  .geo-download-head h3, .geo-history-head h3 {
+    font-family: var(--serif); font-size: 18px; font-weight: 400; margin: 0 0 8px;
+  }
+  .geo-download-grid {
+    display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: start;
+  }
+  .geo-modes { display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+  .geo-modes label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .geo-modes input { accent-color: var(--accent); }
+  .geo-fields {
+    display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(100px, 1fr) minmax(100px, 1fr);
+    gap: 10px;
+  }
+  .geo-fields .field { min-width: 0; }
+  .geo-fields input {
+    width: 100%; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 11px; padding: 6px 7px;
+  }
+  .geo-fields input:disabled { color: var(--muted); border-color: var(--rule-soft); }
+  .geo-fields input:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--rule);
+  }
+  .geo-actions {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    margin-top: 12px; flex-wrap: wrap;
+  }
+  .geo-clear { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .geo-history { margin-top: 26px; border-top: 1px solid var(--ink); padding-top: 12px; }
+  .geo-history-wrap { overflow-x: auto; }
+  .geo-history-columns, .geo-history-row {
+    display: grid;
+    grid-template-columns: 150px 70px 60px 70px 110px minmax(180px, 1fr);
+    gap: 10px; align-items: center; min-width: 700px;
+  }
+  .geo-history-columns {
+    font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); padding: 7px 0; border-bottom: 1px solid var(--rule);
+  }
+  .geo-history-row {
+    font-size: 11px; color: var(--muted); padding: 6px 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .geo-history-row .ok { color: var(--olive); }
+  .geo-history-row .fail { color: var(--accent); }
+  .geo-history-row .detail { color: var(--ink); overflow-wrap: anywhere; }
+  .geo-history-empty { font-size: 12px; color: var(--muted); padding: 12px 0; }
   .kv {
     display: flex; justify-content: space-between; gap: 16px;
     padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 12px;
@@ -339,6 +392,9 @@
     h1 { font-size: 28px; }
     .settings-grid { grid-template-columns: 1fr; gap: 14px; }
     .geo-grid { grid-template-columns: 1fr; gap: 20px; }
+    .geo-download-grid { grid-template-columns: 1fr; gap: 14px; }
+    .geo-fields { grid-template-columns: 1fr 1fr; }
+    .geo-fields .field:first-child { grid-column: 1 / -1; }
   }
   @media (max-width: 640px) {
     .tabs button { padding: 10px; }
@@ -348,6 +404,15 @@
     .btn { flex: 1; text-align: center; }
     .batch-foot { flex-direction: column; align-items: flex-start; }
     .rule-table { min-width: 720px; }
+    .geo-fields { grid-template-columns: 1fr; }
+    .geo-fields .field:first-child { grid-column: auto; }
+    .geo-actions { align-items: stretch; flex-direction: column; }
+    .geo-history-wrap .geo-history-columns { display: none; }
+    .geo-history-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 4px 10px; min-width: 0; padding: 9px 0;
+    }
+    .geo-history-row .detail { grid-column: 1 / -1; }
   }
   @media (max-width: 900px) {
     .help-layout {
@@ -480,10 +545,56 @@
       <button class="btn primary" id="updateGeo">检查并更新</button>
       <span id="geoState" class="hint"></span>
     </div>
+    <section class="geo-download" aria-labelledby="geoDownloadTitle">
+      <div class="geo-download-head">
+        <h3 id="geoDownloadTitle">下载设置</h3>
+        <span class="hint" id="geoDownloadState"></span>
+      </div>
+      <div class="geo-download-grid">
+        <div class="geo-modes" role="radiogroup" aria-label="Geo 数据下载方式">
+          <label><input type="radio" name="geoDownloadMode" value="direct"> 直连下载</label>
+          <label><input type="radio" name="geoDownloadMode" value="local-http"> 本地 HTTP 代理</label>
+          <span class="hint" id="geoLocalProxyHint" style="padding-left:21px;margin-top:-3px">127.0.0.1:&lt;HTTP 端口&gt;</span>
+          <label><input type="radio" name="geoDownloadMode" value="custom-http"> 自定义 HTTP 代理</label>
+        </div>
+        <div>
+          <div class="geo-fields">
+            <div class="field">
+              <label for="geoProxyUrl">代理地址</label>
+              <input id="geoProxyUrl" type="text" placeholder="http://host:port" autocomplete="off" disabled>
+            </div>
+            <div class="field">
+              <label for="geoProxyUsername">用户名</label>
+              <input id="geoProxyUsername" type="text" autocomplete="off" disabled>
+            </div>
+            <div class="field">
+              <label for="geoProxyPassword">密码</label>
+              <input id="geoProxyPassword" type="password" autocomplete="new-password" disabled>
+            </div>
+          </div>
+          <div class="geo-actions">
+            <label class="geo-clear"><input type="checkbox" id="geoClearPassword" disabled> 清除已保存密码</label>
+            <button class="btn" id="saveGeoSettings" disabled>保存下载设置</button>
+          </div>
+        </div>
+      </div>
+    </section>
     <div class="geo-grid">
       <div class="geo-block" id="geoipCard"></div>
       <div class="geo-block" id="geositeCard"></div>
     </div>
+    <section class="geo-history" aria-labelledby="geoHistoryTitle">
+      <div class="geo-history-head">
+        <h3 id="geoHistoryTitle">更新记录</h3>
+        <span class="hint" id="geoHistoryState"></span>
+      </div>
+      <div class="geo-history-wrap">
+        <div class="geo-history-head geo-history-columns" aria-hidden="true">
+          <span>时间</span><span>触发</span><span>结果</span><span>耗时</span><span>大小</span><span>说明</span>
+        </div>
+        <div id="geoHistoryRows"></div>
+      </div>
+    </section>
   </section>
 </main>
 
@@ -857,6 +968,201 @@ function fileCard(title, file) {
     + "<div class=\"kv\"><span>下载时间</span><span>" + (file.downloadedAt ? new Date(file.downloadedAt).toLocaleString() : "未知") + "</span></div>"
     + "<div class=\"kv\"><span>SHA-256</span><span>" + (file.sha256 ? esc(file.sha256.slice(0, 16)) + "…" : "未知") + "</span></div>";
 }
+let geoDownload = { mode: "direct", customUrl: "", username: "", passwordSet: false, localProxyUrl: "" };
+let geoDownloadLoaded = false;
+let geoHistoryLoading = false;
+
+function selectedGeoMode() {
+  const radio = document.querySelector('input[name="geoDownloadMode"]:checked');
+  return radio ? radio.value : null;
+}
+
+function clearGeoDownloadState() {
+  const state = document.getElementById("geoDownloadState");
+  state.textContent = "";
+  state.style.color = "";
+}
+
+function updateGeoPasswordHint() {
+  const mode = selectedGeoMode();
+  let hint = "";
+  if (mode && mode !== "direct") {
+    if (!geoDownload.passwordSet) {
+      hint = "未设置";
+    } else if (geoProxyUsername.value.trim() !== geoDownload.username) {
+      hint = "用户名已更改，请重新输入密码";
+    } else {
+      hint = "已设置，留空保持不变";
+    }
+  }
+  geoProxyPassword.placeholder = hint;
+}
+
+/** 根据下载方式启用/禁用字段；切换时保留自定义代理地址草稿 */
+function applyGeoDownloadMode(restoreUrl) {
+  const mode = selectedGeoMode();
+  if (!mode) {
+    return;
+  }
+  const direct = mode === "direct";
+  const custom = mode === "custom-http";
+  if (!geoProxyUrl.disabled) {
+    geoDownload.customUrl = geoProxyUrl.value;
+  }
+  geoProxyUrl.disabled = !custom;
+  if (custom) {
+    geoProxyUrl.value = geoDownload.customUrl || "";
+    geoProxyUrl.placeholder = "http://host:port";
+  } else {
+    geoProxyUrl.value = "";
+    geoProxyUrl.placeholder = mode === "local-http"
+      ? "自动使用 " + (geoDownload.localProxyUrl || "本地 HTTP 端口") : "不使用代理";
+  }
+  if (restoreUrl) {
+    geoProxyUrl.value = custom ? (geoDownload.customUrl || "") : "";
+  }
+  geoProxyUsername.disabled = direct;
+  geoProxyPassword.disabled = direct;
+  geoClearPassword.disabled = direct || !geoDownload.passwordSet;
+  updateGeoPasswordHint();
+}
+
+async function loadGeoDownloadSettings() {
+  const state = document.getElementById("geoDownloadState");
+  const saveButton = document.getElementById("saveGeoSettings");
+  if (!geoDownloadLoaded) {
+    saveButton.disabled = true;
+  }
+  try {
+    const response = await fetch("/api/geo/settings");
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+    const data = await response.json();
+    geoDownload = {
+      mode: data.mode || "direct",
+      customUrl: data.proxyUrl || "",
+      username: data.proxyUsername || "",
+      passwordSet: !!data.passwordSet,
+      localProxyUrl: data.localProxyUrl || ""
+    };
+    document.getElementById("geoLocalProxyHint").textContent =
+      geoDownload.localProxyUrl || "127.0.0.1:<HTTP 端口>";
+    const radio = document.querySelector('input[name="geoDownloadMode"][value="' + geoDownload.mode + '"]');
+    if (radio) {
+      radio.checked = true;
+    }
+    geoProxyUrl.disabled = false;
+    geoProxyUrl.value = data.proxyUrl || "";
+    geoProxyUsername.value = data.proxyUsername || "";
+    geoProxyPassword.value = "";
+    geoClearPassword.checked = false;
+    applyGeoDownloadMode(true);
+    geoDownloadLoaded = true;
+    saveButton.disabled = false;
+    state.textContent = "";
+  } catch (error) {
+    state.textContent = "读取下载设置失败：" + (error && error.message ? error.message : error);
+    if (!geoDownloadLoaded) {
+      saveButton.disabled = true;
+    }
+  }
+}
+
+async function saveGeoDownloadSettings() {
+  const state = document.getElementById("geoDownloadState");
+  const mode = selectedGeoMode();
+  if (!geoDownloadLoaded || !mode) {
+    state.textContent = "下载设置尚未加载，请稍后重试";
+    state.style.color = "var(--accent)";
+    return;
+  }
+  const body = "mode=" + encodeURIComponent(mode)
+    + "&proxyUrl=" + encodeURIComponent(geoProxyUrl.value)
+    + "&proxyUsername=" + encodeURIComponent(geoProxyUsername.value)
+    + "&proxyPassword=" + encodeURIComponent(geoProxyPassword.value)
+    + "&clearPassword=" + (geoClearPassword.checked ? "1" : "0");
+  try {
+    const response = await fetch("/api/geo/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "X-Routing-Admin": "1" },
+      body: body
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      state.textContent = "保存失败：" + text;
+      state.style.color = "var(--accent)";
+      return;
+    }
+    await loadGeoDownloadSettings();
+    state.style.color = "var(--olive)";
+    state.textContent = "已保存，下次下载生效";
+  } catch (error) {
+    state.textContent = "保存失败：" + (error && error.message ? error.message : error);
+    state.style.color = "var(--accent)";
+  }
+}
+
+function formatGeoBytes(value) {
+  const bytes = Number(value) || 0;
+  if (bytes < 1024) { return bytes + " B"; }
+  if (bytes < 1024 * 1024) { return (bytes / 1024).toFixed(1) + " KB"; }
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function geoTriggerLabel(trigger) {
+  return { manual: "手动", scheduled: "定时", startup: "启动" }[trigger] || trigger || "未知";
+}
+
+function geoModeLabel(mode) {
+  return { direct: "直连", "local-http": "本地 HTTP", "custom-http": "自定义 HTTP" }[mode] || mode || "未知";
+}
+
+function geoDurationLabel(millis) {
+  const duration = Number(millis) || 0;
+  return duration < 1000 ? duration + " ms" : (duration / 1000).toFixed(1) + " s";
+}
+
+async function loadGeoHistory() {
+  if (geoHistoryLoading) {
+    return;
+  }
+  geoHistoryLoading = true;
+  const state = document.getElementById("geoHistoryState");
+  const rows = document.getElementById("geoHistoryRows");
+  try {
+    const response = await fetch("/api/geo/history?limit=50");
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+    const records = await response.json();
+    if (!Array.isArray(records) || records.length === 0) {
+      state.textContent = "";
+      rows.innerHTML = "<div class=\"geo-history-empty\">暂无更新记录；首次启动下载、定时更新或手动更新后会记录在这里。</div>";
+      return;
+    }
+    state.textContent = "最近 " + records.length + " 条";
+    rows.innerHTML = records.map(function (record) {
+      const ok = !!record.success;
+      const detail = ok ? geoModeLabel(record.mode)
+        : geoModeLabel(record.mode) + " · " + (record.error || "未知错误");
+      return "<div class=\"geo-history-row\" title=\"" + esc(record.error || "") + "\">"
+        + "<span>" + esc(new Date(record.timeMillis).toLocaleString()) + "</span>"
+        + "<span>" + esc(geoTriggerLabel(record.trigger)) + "</span>"
+        + "<span class=\"" + (ok ? "ok" : "fail") + "\">" + (ok ? "成功" : "失败") + "</span>"
+        + "<span>" + esc(geoDurationLabel(record.durationMillis)) + "</span>"
+        + "<span>" + esc(formatGeoBytes((Number(record.geoipBytes) || 0) + (Number(record.geositeBytes) || 0))) + "</span>"
+        + "<span class=\"detail\">" + esc(detail) + "</span>"
+        + "</div>";
+    }).join("");
+  } catch (error) {
+    state.textContent = "读取更新记录失败";
+    rows.innerHTML = "<div class=\"geo-history-empty\">" + esc(error && error.message ? error.message : String(error)) + "</div>";
+  } finally {
+    geoHistoryLoading = false;
+  }
+}
+
 async function loadStatus() {
   const response = await fetch("/api/status");
   const data = await response.json();
@@ -871,13 +1177,20 @@ async function loadStatus() {
   if (!data.geo.updateRunning && geoPoll) {
     clearInterval(geoPoll);
     geoPoll = null;
-    //更新结束后 code 表可能变化，重新拉取并刷新规则校验
+    //更新结束后 code 表和历史记录都可能变化，重新拉取并刷新规则校验
     geoCodes = null;
     geoCodesError = null;
     loadGeoCodes();
+    if (geoTabVisible()) {
+      loadGeoHistory();
+    }
   }
 }
+function geoTabVisible() {
+  return document.getElementById("tab-geo").style.display !== "none";
+}
 async function updateGeo() {
+  clearGeoDownloadState();
   const response = await fetch("/api/geo/update", {
     method: "POST",
     headers: { "X-Routing-Admin": "1" }
@@ -897,6 +1210,10 @@ document.querySelectorAll(".tabs button").forEach(function (button) {
     ["rules", "settings", "geo"].forEach(function (tab) {
       document.getElementById("tab-" + tab).style.display = tab === button.dataset.tab ? "block" : "none";
     });
+    if (button.dataset.tab === "geo") {
+      loadGeoDownloadSettings();
+      loadGeoHistory();
+    }
   });
 });
 document.getElementById("ruleRows").addEventListener("input", function (event) {
@@ -963,6 +1280,23 @@ document.getElementById("mode").addEventListener("change", function () {
   document.getElementById("final").disabled = this.value !== "rule";
 });
 document.getElementById("updateGeo").addEventListener("click", updateGeo);
+const geoProxyUrl = document.getElementById("geoProxyUrl");
+const geoProxyUsername = document.getElementById("geoProxyUsername");
+const geoProxyPassword = document.getElementById("geoProxyPassword");
+const geoClearPassword = document.getElementById("geoClearPassword");
+document.querySelectorAll('input[name="geoDownloadMode"]').forEach(function (radio) {
+  radio.addEventListener("change", function () {
+    clearGeoDownloadState();
+    applyGeoDownloadMode(false);
+  });
+});
+[geoProxyUrl, geoProxyUsername, geoProxyPassword, geoClearPassword].forEach(function (field) {
+  field.addEventListener("input", clearGeoDownloadState);
+  field.addEventListener("change", clearGeoDownloadState);
+});
+geoProxyUsername.addEventListener("input", updateGeoPasswordHint);
+geoProxyUsername.addEventListener("change", updateGeoPasswordHint);
+document.getElementById("saveGeoSettings").addEventListener("click", saveGeoDownloadSettings);
 
 const GEOIP_SPECIAL_NAMES = { private: "私有地址", lan: "局域网", local: "本地地址" };
 const GEOSITE_DESCRIPTIONS = {

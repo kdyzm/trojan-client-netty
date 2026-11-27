@@ -67,6 +67,14 @@ public class DataPaths {
         return resolve(properties.getGeositePath());
     }
 
+    public Path geoSettingsFile() {
+        return dataDir().resolve("geo-settings.yml");
+    }
+
+    public Path geoHistoryFile() {
+        return dataDir().resolve("geo-history.jsonl");
+    }
+
     private static Path normalize(String dataDir) {
         String value = dataDir == null || dataDir.trim().isEmpty() ? "data" : dataDir.trim();
         return Paths.get(value).toAbsolutePath().normalize();

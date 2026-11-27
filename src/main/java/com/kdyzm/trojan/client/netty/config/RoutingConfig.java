@@ -3,6 +3,8 @@ package com.kdyzm.trojan.client.netty.config;
 import com.kdyzm.trojan.client.netty.dns.DnsResolver;
 import com.kdyzm.trojan.client.netty.dns.NettyDnsResolver;
 import com.kdyzm.trojan.client.netty.geo.GeoDownloader;
+import com.kdyzm.trojan.client.netty.geo.GeoDownloadSettingsStore;
+import com.kdyzm.trojan.client.netty.geo.GeoHistoryStore;
 import com.kdyzm.trojan.client.netty.geo.GeoManager;
 import com.kdyzm.trojan.client.netty.geo.HttpGeoDownloader;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
@@ -52,14 +54,18 @@ public class RoutingConfig {
     }
 
     @Bean
-    public GeoDownloader geoDownloader(ConfigProperties properties) {
-        return new HttpGeoDownloader(10000, properties.getGeoDownloadTimeoutMillis());
+    public GeoDownloader geoDownloader(ConfigProperties properties,
+                                       GeoDownloadSettingsStore settingsStore) {
+        return new HttpGeoDownloader(10000, properties.getGeoDownloadTimeoutMillis(),
+                properties, settingsStore);
     }
 
     @Bean(destroyMethod = "close")
     public GeoManager geoManager(ConfigProperties properties, DataPaths dataPaths, RoutingRegistry registry,
-                                 ConfigExecutor configExecutor, GeoDownloader geoDownloader) {
-        return new GeoManager(properties, dataPaths, registry, configExecutor, geoDownloader);
+                                 ConfigExecutor configExecutor, GeoDownloader geoDownloader,
+                                 GeoDownloadSettingsStore settingsStore, GeoHistoryStore historyStore) {
+        return new GeoManager(properties, dataPaths, registry, configExecutor, geoDownloader,
+                settingsStore, historyStore);
     }
 
     @Bean(destroyMethod = "close")

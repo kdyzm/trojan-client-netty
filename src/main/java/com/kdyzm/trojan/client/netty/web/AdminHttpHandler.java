@@ -105,6 +105,29 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
                         "application/json; charset=UTF-8");
                 return;
             }
+            if ("/api/geo/settings".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.geoDownloadSettings(geoAdmin.downloadSettings(),
+                                geoAdmin.localProxyUrl()),
+                        "application/json; charset=UTF-8");
+                return;
+            }
+            if ("/api/geo/history".equals(path)) {
+                QueryStringDecoder query = new QueryStringDecoder(request.uri());
+                String limitValue = first(query.parameters(), "limit");
+                int limit = 50;
+                if (limitValue != null) {
+                    try {
+                        limit = Integer.parseInt(limitValue);
+                    } catch (NumberFormatException ignored) {
+                        limit = 50;
+                    }
+                }
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.geoHistory(geoAdmin.updateHistory(limit)),
+                        "application/json; charset=UTF-8");
+                return;
+            }
             if ("/api/status".equals(path)) {
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
                         AdminJsonWriter.status(rulesStore.state(), geoAdmin.status()),
@@ -136,6 +159,10 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             }
             if ("/api/geo/update".equals(path)) {
                 handleGeoUpdate(ctx, request);
+                return;
+            }
+            if ("/api/geo/settings".equals(path)) {
+                handleGeoSettings(ctx, request);
                 return;
             }
             respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
@@ -194,6 +221,29 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
         respond(ctx, request.protocolVersion(),
                 accepted ? HttpResponseStatus.ACCEPTED : HttpResponseStatus.CONFLICT,
                 accepted ? "started" : "busy", "text/plain");
+    }
+
+    private void handleGeoSettings(ChannelHandlerContext ctx, FullHttpRequest request) {
+        final HttpVersion version = request.protocolVersion();
+        QueryStringDecoder decoder = new QueryStringDecoder(
+                request.content().toString(CharsetUtil.UTF_8), false);
+        Map<String, List<String>> params = decoder.parameters();
+        String clearValue = first(params, "clearPassword");
+        final boolean clear = "1".equals(clearValue) || "true".equalsIgnoreCase(clearValue);
+        final String mode = first(params, "mode");
+        final String proxyUrl = first(params, "proxyUrl");
+        final String username = first(params, "proxyUsername");
+        final String password = first(params, "proxyPassword");
+        //与规则/设置保存一致：磁盘写入放到 config-executor，避免阻塞 event loop 上的其他管理请求
+        boolean accepted = configExecutor.submit(() -> {
+            geoAdmin.saveDownloadSettings(mode, proxyUrl, username, password, clear);
+            return null;
+        }, ctx.executor(),
+                ignored -> respond(ctx, version, HttpResponseStatus.OK, "OK", "text/plain"),
+                error -> respondError(ctx, version, error));
+        if (!accepted) {
+            respond(ctx, version, HttpResponseStatus.CONFLICT, "busy", "text/plain");
+        }
     }
 
     private String first(Map<String, List<String>> params, String key) {

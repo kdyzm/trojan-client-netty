@@ -1,8 +1,10 @@
 package com.kdyzm.trojan.client.netty.web;
 
 import com.kdyzm.trojan.client.netty.geo.GeoData;
+import com.kdyzm.trojan.client.netty.geo.GeoDownloadSettings;
 import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
+import com.kdyzm.trojan.client.netty.geo.GeoUpdateRecord;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
 import com.kdyzm.trojan.client.netty.rules.RulesState;
@@ -57,6 +59,35 @@ public final class AdminJsonWriter {
         return MiniJsonWriter.object(
                 MiniJsonWriter.fieldRaw("geoip", codeObjects(geoData.ipCodes(), geoData, true)),
                 MiniJsonWriter.fieldRaw("geosite", codeObjects(geoData.siteCodes(), geoData, false)));
+    }
+
+    public static String geoDownloadSettings(GeoDownloadSettings settings, String localProxyUrl) {
+        return MiniJsonWriter.object(
+                MiniJsonWriter.field("mode", settings.getMode().wireName()),
+                MiniJsonWriter.field("proxyUrl", settings.getProxyUrl()),
+                MiniJsonWriter.field("proxyUsername", settings.getProxyUsername()),
+                MiniJsonWriter.field("passwordSet", settings.isPasswordSet()),
+                MiniJsonWriter.fieldRaw("localProxyUrl", MiniJsonWriter.nullable(localProxyUrl)));
+    }
+
+    public static String geoHistory(List<GeoUpdateRecord> records) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < records.size(); i++) {
+            GeoUpdateRecord record = records.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(MiniJsonWriter.object(
+                    MiniJsonWriter.field("timeMillis", record.getTimeMillis()),
+                    MiniJsonWriter.field("trigger", record.getTrigger()),
+                    MiniJsonWriter.field("success", record.isSuccess()),
+                    MiniJsonWriter.field("durationMillis", record.getDurationMillis()),
+                    MiniJsonWriter.field("geoipBytes", record.getGeoipBytes()),
+                    MiniJsonWriter.field("geositeBytes", record.getGeositeBytes()),
+                    MiniJsonWriter.field("mode", record.getMode()),
+                    MiniJsonWriter.fieldRaw("error", MiniJsonWriter.nullable(record.getError()))));
+        }
+        return sb.append(']').toString();
     }
 
     private static String codeObjects(Set<String> codes, GeoData geoData, boolean ip) {
