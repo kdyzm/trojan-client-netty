@@ -1,4 +1,4 @@
-FROM openjdk:8-jre-slim
+FROM eclipse-temurin:8-jre-jammy
 LABEL maintainer="kdyzm"
 
 ENV TZ=PRC TROJAN_DATA_DIR=/app/data
