@@ -64,6 +64,21 @@ public class Socks5CommandRequestInboundHandlerTest {
     }
 
     @Test
+    public void testUdpAssociateRejectedWithIpv4BoundAddress() {
+        EmbeddedChannel channel = new EmbeddedChannel(newHandler());
+        DefaultSocks5CommandRequest request = new DefaultSocks5CommandRequest(
+                Socks5CommandType.UDP_ASSOCIATE, Socks5AddressType.DOMAIN, "example.com", 53);
+        channel.writeInbound(request);
+
+        DefaultSocks5CommandResponse response = channel.readOutbound();
+        assertEquals(Socks5CommandStatus.COMMAND_UNSUPPORTED, response.status());
+        // domain 请求也不能把 ATYP=DOMAIN 回显成空域名：BND.ADDR 固定 IPv4 0.0.0.0:0
+        assertEquals(Socks5AddressType.IPv4, response.bndAddrType());
+        assertFalse(channel.isOpen());
+        channel.finishAndReleaseAll();
+    }
+
+    @Test
     public void testBindRejected() {
         EmbeddedChannel channel = new EmbeddedChannel(newHandler());
         DefaultSocks5CommandRequest request = new DefaultSocks5CommandRequest(

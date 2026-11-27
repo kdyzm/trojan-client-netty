@@ -24,6 +24,9 @@ public class RelayHandler extends ChannelInboundHandlerAdapter {
 
     private Channel peer;
 
+    /** 出站连接被代理主动切换时，避免关闭旧出站导致客户端连接被级联关闭 */
+    private volatile boolean cascadeClose = true;
+
     public RelayHandler() {
     }
 
@@ -36,6 +39,11 @@ public class RelayHandler extends ChannelInboundHandlerAdapter {
      */
     public void activate(Channel peer) {
         this.peer = peer;
+    }
+
+    /** 关闭本侧时不级联关闭对端（代理主动切换出站连接时使用） */
+    public void disableCascadeClose() {
+        this.cascadeClose = false;
     }
 
     @Override
@@ -51,7 +59,7 @@ public class RelayHandler extends ChannelInboundHandlerAdapter {
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         log.trace("本侧连接已断开，级联关闭对端连接");
-        if (peer != null && peer.isActive()) {
+        if (cascadeClose && peer != null && peer.isActive()) {
             SocksServerUtils.closeOnFlush(peer);
         }
     }

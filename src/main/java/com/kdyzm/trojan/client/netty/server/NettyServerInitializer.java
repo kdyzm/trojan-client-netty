@@ -8,6 +8,7 @@ import com.kdyzm.trojan.client.netty.inbound.Socks5InitialRequestInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.Socks5PasswordAuthRequestInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.http.HttpAuthInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.http.HttpProxyInboundHandler;
+import com.kdyzm.trojan.client.netty.inbound.http.LocalResponseEncoder;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.ConfigUtil;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
@@ -15,7 +16,7 @@ import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.socket.SocketChannel;
-import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.handler.codec.http.HttpRequestDecoder;
 import io.netty.handler.codec.socksx.v5.Socks5CommandRequestDecoder;
 import io.netty.handler.codec.socksx.v5.Socks5InitialRequestDecoder;
 import io.netty.handler.codec.socksx.v5.Socks5PasswordAuthRequestDecoder;
@@ -92,7 +93,8 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
             //全空闲超时（读/写任一活跃即不算空闲）：透传期由 relay 双向回收；读与写都静默 300s 才回收，
             //下行下载流在客户端腿上是写，只统计读会误回收活跃连接
             pipeline.addLast(new IdleStateHandler(0, 0, 300));
-            pipeline.addLast(new HttpServerCodec());
+            pipeline.addLast(new HttpRequestDecoder());
+            pipeline.addLast(new LocalResponseEncoder());
             //http 代理认证（可选）：Proxy-Authorization Basic，凭据复用 users.properties
             if (configProperties.isHttpAuthentication()) {
                 pipeline.addLast(new HttpAuthInboundHandler(configUtil.getUsers()));

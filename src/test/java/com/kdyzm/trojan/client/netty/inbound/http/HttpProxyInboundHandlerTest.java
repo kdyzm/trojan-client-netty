@@ -63,6 +63,32 @@ public class HttpProxyInboundHandlerTest {
     }
 
     @Test
+    public void testDecodeFailureIsRejectedWith400() {
+        RuleEngine engine = new RuleEngine(() -> new RoutingTable(
+                RuleCompiler.compile(RuleParser.parseAll("DOMAIN,nomatch.com,DIRECT")),
+                RoutingSettings.parse("rule", "direct", "as-is", RoutingSettings.defaults()),
+                GeoData.empty()), null);
+        RelayHandler relay = new RelayHandler();
+        HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
+                engine, new ConfigProperties(), null, relay);
+        EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
+        try {
+            DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
+                    HttpMethod.POST, "http://example.com/");
+            request.setDecoderResult(io.netty.handler.codec.DecoderResult.failure(
+                    new IllegalArgumentException("bad framing")));
+            channel.writeInbound(request);
+
+            FullHttpResponse response = channel.readOutbound();
+            assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+            response.release();
+            assertFalse(channel.isOpen());
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
     public void testMissingTargetReturnsBadRequest() {
         RoutingSettings settings = RoutingSettings.parse("rule", "direct", "as-is",
                 RoutingSettings.defaults());

@@ -48,7 +48,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
             //仅支持 CONNECT；UDP ASSOCIATE / BIND 等命令无法处理，明确拒绝并关闭连接
             log.warn("不支持的 SOCKS5 命令类型: {}", msg.type());
             DefaultSocks5CommandResponse response = new DefaultSocks5CommandResponse(
-                    Socks5CommandStatus.COMMAND_UNSUPPORTED, msg.dstAddrType());
+                    Socks5CommandStatus.COMMAND_UNSUPPORTED, Socks5AddressType.IPv4);
             ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
             return;
         }
@@ -71,7 +71,7 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
                                 Socks5AddressType socks5AddressType, RoutingDecision decision) {
         if (decision == RoutingDecision.BLOCK) {
             //假装连接成功
-            DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, socks5AddressType);
+            DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, Socks5AddressType.IPv4);
             ctx.writeAndFlush(commandResponse);
             ctx.pipeline().addLast("HttpServerCodec", new HttpServerCodec());
             ctx.pipeline().addLast(new BlackListInboundHandler("socks5", msg.dstAddr(), msg.dstPort()));
@@ -120,14 +120,14 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
         if (counter != null) {
             counter.setTarget("socks5", decision, dstAddr, dstPort);
         }
-        DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, socks5AddressType);
+        DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, Socks5AddressType.IPv4);
         ctx.writeAndFlush(commandResponse);
     }
 
     private void onConnectFailure(ChannelHandlerContext ctx, Socks5AddressType socks5AddressType,
                                   String target, int port) {
         log.error("连接目标服务器失败,address={},port={}", target, port);
-        DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.FAILURE, socks5AddressType);
+        DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.FAILURE, Socks5AddressType.IPv4);
         ctx.writeAndFlush(commandResponse);
     }
 
