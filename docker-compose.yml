@@ -1,0 +1,40 @@
+services:
+  trojan-client:
+    # CI 推送到阿里云镜像仓库的固定标签（每次 master 推送会覆盖）
+    image: registry.cn-hangzhou.aliyuncs.com/kdyzm/trojan-client-netty:1.0
+    # 也可以改为本地构建：注释掉 image，启用下面的 build 后执行 docker compose up -d --build
+    # build: .
+    container_name: trojan-client
+    restart: unless-stopped
+    stop_grace_period: 15s
+    # 固定标签会被 CI 覆盖，启动前先 docker compose pull 拉取最新镜像
+    pull_policy: always
+
+    environment:
+      TZ: Asia/Shanghai
+      TROJAN_DATA_DIR: /app/data
+      # 按需限制 JVM 内存
+      # JAVA_OPTS: "-Xms64m -Xmx256m"
+
+    ports:
+      # 宿主机端口 : 容器端口。容器内实际端口以 data/config.yml 的 server.port 为准：
+      # socks5=10818、http=10819，不要按示例默认值 10808/10809 映射。
+      # 如需限制仅本机可用，在前面加 127.0.0.1:，例如 "127.0.0.1:10818:10818"
+      - "10818:10818"   # socks5
+      - "10819:10819"   # http
+      # 管理页：容器内需把 data/config.yml 的 monitor.host 改为 0.0.0.0；
+      # 宿主侧仅绑回环，只有本机能访问。需要局域网访问时去掉 127.0.0.1: 前缀，
+      # 但该页面无账号认证，请先评估暴露风险。
+      - "127.0.0.1:10810:10810"   # 监控/配置页
+
+    volumes:
+      # 运行期文件全部在这里：config.yml、users.properties、pac.txt、
+      # rules.yml、geo 数据与 logs；首次启动前先在宿主机准备好 data/config.yml
+      - ./data:/app/data
+
+    logging:
+      # 应用自身日志写入 data/logs；这里限制 docker logs 的滚动，避免重复占用磁盘
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

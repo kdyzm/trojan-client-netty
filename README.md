@@ -110,6 +110,8 @@ docker build -t trojan-client .
 docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 10810:10810 trojan-client
 ```
 
+> `-p` 冒号后的容器端口必须与 `data/config.yml` 的 `server.port.socks5` / `server.port.http` 一致（仓库示例是 10808/10809；如果你沿用旧的 10818/10819，请同步调整）。
+
 镜像工作目录为 `/app`，运行期数据固定读取 `/app/data`（镜像内已设置 `TROJAN_DATA_DIR=/app/data`）。镜像本身不包含运行期文件或 `.example` 模板，首次使用必须先在宿主机准备好 `data/config.yml`、`data/users.properties`、`data/pac.txt`（可复制仓库根目录的示例文件）再挂载启动；`data/` 为空时容器会打印初始化指引后退出。
 
 > 启动时必须挂载数据目录（`-v <host>/data:/app/data`）。不挂载时数据会写入容器层，`--rm` 后会丢失。
