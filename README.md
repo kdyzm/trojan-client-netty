@@ -131,7 +131,7 @@ docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 1081
 |data/pac.txt|默认的地址行为控制名单（v7.0 起仅用于首次迁移，可为空）|
 |data/rules.yml|规则路由配置文件，v7.0 起实际生效的规则来源，首次启动时由 pac.txt 迁移生成（详见下文《4.rules.yml》）|
 |data/geoip.dat / data/geosite.dat / data/geo-meta.properties|GeoIP / GeoSite 数据与元信息，可在配置页手动或定时更新（详见下文《四、网页配置与 Geo 数据》）|
-|data/geo-settings.yml|Geo 下载方式设置（直连 / 本地 HTTP 代理 / 自定义 HTTP 代理，含可选的代理用户名密码），由配置页保存|
+|data/geo-settings.yml|Geo 下载方式（直连 / 本地 HTTP 代理 / 自定义 HTTP 代理，含可选的代理用户名密码）与定时更新计划（启用开关 + cron），由配置页保存|
 |data/geo-history.jsonl|Geo 更新历史（JSON Lines），最多保留最近 100 条，由配置页展示|
 |data/logs/|运行日志|
 
@@ -240,6 +240,13 @@ rules:
   - `自定义 HTTP 代理`：填写 `http://host:port`，可选填写代理用户名/密码（HTTP Basic）。密码保存后不会回显；留空表示保持原密码，勾选“清除已保存密码”可删除。修改用户名后留空密码会清除旧密码，避免把旧密码配给新用户名。
   - 使用带认证的 HTTP 代理下载 `https://` 源时，程序会在启动早期放开 JDK 8 默认禁用的 CONNECT 隧道 Basic 认证（`jdk.http.auth.tunneling.disabledSchemes`）；如你在启动参数中显式设置了该属性，则尊重你的设置。
   - 设置保存在 `data/geo-settings.yml`，下次下载生效。首次启动且 dat 缺失时，下载会推迟到代理端口绑定完成后执行，因此“本地 HTTP 代理”模式在首次启动时也可用。
+- Geo 页签「检查并更新」右侧的「自动更新」按钮可设置定时计划：
+  - Cron 表达式采用 Quartz 风格 6~7 字段（秒 分 时 日 月 周 [年]），支持 `* ? , - / L W #`；弹框内置 7 个页签的图形生成器，并实时显示未来 5 次运行时间。
+  - 保存后立即重排任务、无需重启；`scheduleEnabled` 与 `scheduleCron` 保存在 `data/geo-settings.yml`（手写该文件时建议给 cron 加单引号，程序也能兼容未加引号的写法）。
+  - 按上次成功下载时间推算错过的触发点：容器停机错过某次计划时，启动后会补一次；频繁重建容器也不会因为倒计时被清零而永不更新。
+  - 页面保存过调度配置后以其为准；从未保存过时回退 `config.yml` 的 `geo.update.intervalHours`：0 关闭；小于 24 按小时生成；大于等于 48 按 `N/24` 天间隔近似生成（cron 步长在自然月/日边界会归零，跨月最后一段间隔可能略短）；24~47 每天 03:00。
+  - Cron 表达式必须包含 6 或 7 个字段，且必须存在未来触发时间；语法合法但永不运行的表达式（如 2 月 31 日、已过去的年份）会被拒绝保存。
+  - Cron 解析使用从 [xxl-job](https://github.com/xuxueli/xxl-job)（Apache License 2.0）引入的 Quartz `CronExpression`，源码在 `geo/cron/CronExpression.java`。
 - 每次启动下载、定时更新或手动更新都会向 `data/geo-history.jsonl` 追加一条 JSON 记录（时间、触发方式、结果、耗时、两个文件大小、下载方式、错误信息），最多保留 100 条，配置页 Geo 页签底部展示最近 50 条。
 - `config.yml` 新增可选配置（不写则使用下述默认/兜底值）：
 
@@ -255,6 +262,7 @@ geo:
     path: ./geosite.dat
     url: https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
   update:
+    # 仅作为页面未保存过定时计划时的默认值；页面保存后以 geo-settings.yml 为准
     intervalHours: 24
   download:
     timeoutMillis: 60000

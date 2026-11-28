@@ -254,6 +254,85 @@
     overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0;
   }
 
+  .schedule-dialog {
+    width: min(760px, 96vw);
+    max-height: 92vh;
+    padding: 0;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .schedule-dialog::backdrop { background: rgba(23, 21, 18, .55); }
+  .schedule-inner { display: flex; flex-direction: column; max-height: 92vh; }
+  .schedule-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 20px; border-bottom: 2px solid var(--ink); flex: 0 0 auto;
+  }
+  .schedule-body { padding: 16px 20px 18px; overflow-y: auto; }
+  .schedule-enable { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 14px; }
+  .schedule-enable input { accent-color: var(--accent); }
+  .schedule-cron-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .schedule-cron-row > label { font-size: 12px; color: var(--muted); }
+  .schedule-cron-row input {
+    flex: 1 1 300px; min-width: 0; border: 1px solid var(--ink); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 12px; padding: 6px 8px;
+  }
+  .schedule-cron-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .schedule-cron-state { font-size: 11px; font-family: var(--mono); }
+  .schedule-cron-state.ok { color: var(--olive); }
+  .schedule-cron-state.bad { color: var(--accent); }
+  .cron-tabs {
+    display: flex; border-bottom: 1px solid var(--ink); margin-top: 14px;
+    overflow-x: auto; overflow-y: hidden;
+  }
+  .cron-tabs button {
+    appearance: none; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    padding: 7px 14px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+    cursor: pointer; white-space: nowrap; margin-bottom: -1px;
+  }
+  .cron-tabs button:hover { color: var(--ink); }
+  .cron-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .cron-panel { display: none; padding: 10px 0 4px; }
+  .cron-panel.active { display: block; }
+  .cron-mode {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    font-size: 12px; line-height: 2; color: var(--ink);
+  }
+  .cron-mode input[type="radio"] { accent-color: var(--accent); margin-left: 0; }
+  .cron-mode input[type="number"] {
+    width: 52px; border: 1px solid var(--rule); background: #fff; color: var(--ink);
+    font-family: var(--mono); font-size: 11px; padding: 2px 4px; text-align: center;
+  }
+  .cron-grid {
+    display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 2px 6px; margin: 4px 0 0 21px;
+  }
+  .cron-grid label {
+    display: flex; align-items: center; gap: 3px;
+    font-family: var(--mono); font-size: 10px; color: var(--muted); cursor: pointer;
+  }
+  .cron-grid label.on { color: var(--ink); }
+  .cron-grid input { accent-color: var(--accent); }
+  .schedule-status {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 16px; border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px;
+  }
+  .schedule-status span { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .schedule-status b { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--ink); overflow-wrap: anywhere; }
+  .schedule-preview { margin-top: 14px; }
+  .schedule-preview ol {
+    margin: 5px 0 0; padding-left: 18px;
+    font-family: var(--mono); font-size: 11px; line-height: 1.75; color: var(--ink);
+  }
+  .schedule-preview ol:empty::after { content: "—"; color: var(--muted); padding-left: 0; }
+  .schedule-actions {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    border-top: 2px solid var(--ink); padding: 12px 20px; flex: 0 0 auto; flex-wrap: wrap;
+  }
+  .schedule-buttons { display: flex; gap: 8px; }
+
   .help-dialog {
     width: min(980px, 94vw);
     max-height: 86vh;
@@ -395,6 +474,8 @@
     .geo-download-grid { grid-template-columns: 1fr; gap: 14px; }
     .geo-fields { grid-template-columns: 1fr 1fr; }
     .geo-fields .field:first-child { grid-column: 1 / -1; }
+    .cron-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .schedule-status { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 640px) {
     .tabs button { padding: 10px; }
@@ -407,6 +488,12 @@
     .geo-fields { grid-template-columns: 1fr; }
     .geo-fields .field:first-child { grid-column: auto; }
     .geo-actions { align-items: stretch; flex-direction: column; }
+    .schedule-dialog { width: 96vw; }
+    .cron-tabs button { padding: 7px 9px; }
+    .cron-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-left: 0; }
+    .schedule-status { grid-template-columns: 1fr; }
+    .schedule-actions { align-items: stretch; flex-direction: column; }
+    .schedule-buttons { justify-content: flex-end; }
     .geo-history-wrap .geo-history-columns { display: none; }
     .geo-history-row {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -543,6 +630,7 @@
   <section id="tab-geo" class="panel" style="display:none" role="tabpanel">
     <div class="toolbar">
       <button class="btn primary" id="updateGeo">检查并更新</button>
+      <button class="btn" id="geoScheduleOpen" aria-haspopup="dialog">自动更新 <span class="hint" id="geoScheduleBadge">…</span></button>
       <span id="geoState" class="hint"></span>
     </div>
     <section class="geo-download" aria-labelledby="geoDownloadTitle">
@@ -744,6 +832,49 @@ GEOSITE,cn,DIRECT</code>
           <p class="help-code-empty" data-code-empty hidden></p>
         </div>
       </article>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="geoScheduleDialog" class="schedule-dialog" aria-labelledby="geoScheduleTitle">
+  <div class="schedule-inner">
+    <div class="schedule-head">
+      <div>
+        <div class="help-kicker">Geo data / schedule</div>
+        <div class="help-title" id="geoScheduleTitle">自动更新</div>
+      </div>
+      <button class="help-close" id="geoScheduleClose" type="button" aria-label="关闭自动更新设置">×</button>
+    </div>
+    <div class="schedule-body">
+      <label class="schedule-enable">
+        <input type="checkbox" id="geoScheduleEnabled"> 启用自动更新
+      </label>
+      <div class="schedule-cron-row">
+        <label for="geoCronInput">Cron 表达式</label>
+        <input id="geoCronInput" autocomplete="off" spellcheck="false" aria-describedby="geoCronSyntax" autofocus>
+        <span class="schedule-cron-state" id="geoCronState"></span>
+      </div>
+      <p class="hint" id="geoCronSyntax" style="margin:6px 0 0">
+        字段：秒 分 时 日 月 周 [年]；支持 * ? , - / L W #
+      </p>
+      <div class="cron-tabs" role="tablist" aria-label="Cron 字段"></div>
+      <div class="cron-panels" id="cronPanels"></div>
+      <div class="schedule-status">
+        <div><span>上次成功下载</span><b id="geoScheduleLast">未知</b></div>
+        <div><span>下次运行</span><b id="geoScheduleNext">—</b></div>
+        <div><span>时区</span><b id="geoScheduleTz">—</b></div>
+      </div>
+      <div class="schedule-preview">
+        <span class="label">最近运行时间</span>
+        <ol id="geoCronPreview"></ol>
+      </div>
+    </div>
+    <div class="schedule-actions">
+      <span class="hint" id="geoScheduleState"></span>
+      <div class="schedule-buttons">
+        <button class="btn" id="geoScheduleCancel" type="button">取消</button>
+        <button class="btn primary" id="geoScheduleSave" type="button">保存</button>
+      </div>
     </div>
   </div>
 </dialog>
@@ -1163,6 +1294,536 @@ async function loadGeoHistory() {
   }
 }
 
+/* ===== Geo 自动更新（Cron） ===== */
+const CRON_KEYS = ["second", "minute", "hour", "day", "month", "week", "year"];
+const CRON_TABS = [
+  { key: "second", label: "秒", unit: "秒", min: 0, max: 59 },
+  { key: "minute", label: "分钟", unit: "分钟", min: 0, max: 59 },
+  { key: "hour", label: "小时", unit: "小时", min: 0, max: 23 },
+  { key: "day", label: "日", unit: "日", min: 1, max: 31 },
+  { key: "month", label: "月", unit: "月", min: 1, max: 12 },
+  { key: "week", label: "周", unit: "周", min: 1, max: 7 },
+  { key: "year", label: "年", unit: "年", min: 1970, max: 2099 }
+];
+const CRON_WEEK_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+let cronFields = ["0", "0", "3", "*", "*", "?", ""];
+let cronActive = "hour";
+let cronPreviewTimer = null;
+let cronPreviewRequestId = 0;
+let cronValid = false;
+let geoDialogLoaded = false;
+let geoDialogRequestId = 0;
+let geoScheduleCache = null;
+let geoScheduleTimezone = "";
+
+/** 按服务器时区格式化，避免浏览器时区与页面标注的时区不一致 */
+function formatGeoTime(millis) {
+  if (!millis) {
+    return "—";
+  }
+  const date = new Date(millis);
+  try {
+    return date.toLocaleString(undefined, geoScheduleTimezone ? { timeZone: geoScheduleTimezone } : undefined);
+  } catch (error) {
+    return date.toLocaleString();
+  }
+}
+
+function cronExpression() {
+  const parts = cronFields.slice(0, 6).map(function (value) {
+    return value === "" ? "*" : value;
+  });
+  if (cronFields[6]) {
+    parts.push(cronFields[6]);
+  }
+  return parts.join(" ");
+}
+
+function cronNumber(attr, min, max) {
+  return "<input type=\"number\" data-cron-" + attr + " min=\"" + min + "\" max=\"" + max
+    + "\" value=\"" + min + "\">";
+}
+
+function cronRadio(name, value, text) {
+  return "<label class=\"cron-mode\"><input type=\"radio\" name=\"" + name + "\" value=\""
+    + value + "\"> " + text + "</label>";
+}
+
+function cronListHtml(tab) {
+  if (tab.key === "year") {
+    return "";
+  }
+  let html = "<div class=\"cron-grid\" data-cron-list>";
+  for (let value = tab.min; value <= tab.max; value++) {
+    const label = tab.key === "week" ? CRON_WEEK_LABELS[value - 1]
+      : (value < 10 ? "0" + value : String(value));
+    html += "<label><input type=\"checkbox\" data-cron-item=\"" + value + "\">" + label + "</label>";
+  }
+  return html + "</div>";
+}
+
+function cronPanelHtml(tab) {
+  const name = "cron-" + tab.key;
+  const list = tab.key === "year" ? "" : cronRadio(name, "list", "指定") + cronListHtml(tab);
+  switch (tab.key) {
+    case "second":
+    case "minute":
+    case "hour":
+      return cronRadio(name, "every", "每" + tab.unit)
+        + cronRadio(name, "range", "周期 从 " + cronNumber("start", tab.min, tab.max)
+          + " - " + cronNumber("end", tab.min, tab.max) + " " + tab.unit)
+        + cronRadio(name, "step", "从 " + cronNumber("stepstart", tab.min, tab.max) + " " + tab.unit
+          + "开始，每 " + cronNumber("step", 1, tab.max) + " " + tab.unit + "一次")
+        + list;
+    case "day":
+      return cronRadio(name, "every", "每日")
+        + cronRadio(name, "unappoint", "不指定")
+        + cronRadio(name, "range", "周期 从 " + cronNumber("start", 1, 31)
+          + " - " + cronNumber("end", 1, 31) + " 日")
+        + cronRadio(name, "step", "从 " + cronNumber("stepstart", 1, 31) + " 日开始，每 "
+          + cronNumber("step", 1, 31) + " 日一次")
+        + cronRadio(name, "workday", "每月 " + cronNumber("workday", 1, 31) + " 号最近的工作日")
+        + cronRadio(name, "lastday", "每月最后一天")
+        + list;
+    case "week":
+      //Quartz 的星期步长表示“每隔 N 个星期几”，无法表达“每 N 周一次”，因此不提供该模式
+      return cronRadio(name, "every", "每周")
+        + cronRadio(name, "unappoint", "不指定")
+        + cronRadio(name, "range", "周期 从星期 " + cronNumber("start", 1, 7)
+          + " - " + cronNumber("end", 1, 7))
+        + cronRadio(name, "nth", "第 " + cronNumber("nthweek", 1, 5) + " 周的星期 "
+          + cronNumber("nthday", 1, 7))
+        + cronRadio(name, "lastweek", "本月最后一个星期 " + cronNumber("lastweekday", 1, 7))
+        + list
+        + "<p class=\"hint\" style=\"margin:2px 0 0 21px\">1=周日，2=周一 …… 7=周六</p>";
+    case "month":
+      //Quartz 只在日/周字段允许 ?，月字段不提供“不指定”
+      return cronRadio(name, "every", "每月")
+        + cronRadio(name, "range", "周期 从 " + cronNumber("start", 1, 12)
+          + " - " + cronNumber("end", 1, 12) + " 月")
+        + cronRadio(name, "step", "从 " + cronNumber("stepstart", 1, 12) + " 月开始，每 "
+          + cronNumber("step", 1, 12) + " 月一次")
+        + list;
+    case "year":
+      return cronRadio(name, "unappoint", "不指定（省略年字段）")
+        + cronRadio(name, "every", "每年")
+        + cronRadio(name, "range", "周期从 " + cronNumber("start", 1970, 2099)
+          + " - " + cronNumber("end", 1970, 2099) + " 年");
+    default:
+      return "";
+  }
+}
+
+function cronPanel(key) {
+  return document.querySelector('[data-cron-panel="' + key + '"]');
+}
+
+function clearCronPanel(panel) {
+  panel.querySelectorAll('input[type="radio"]').forEach(function (radio) { radio.checked = false; });
+  panel.querySelectorAll("[data-cron-item]").forEach(function (item) {
+    item.checked = false;
+    item.closest("label").classList.remove("on");
+  });
+}
+
+/** 把某个字段的值尽量反映到生成器控件上；识别不了就保持“自定义”不选中 */
+function applyCronValueToPanel(key, value) {
+  const panel = cronPanel(key);
+  if (!panel) {
+    return;
+  }
+  clearCronPanel(panel);
+  const select = function (mode) {
+    const radio = panel.querySelector('input[type="radio"][value="' + mode + '"]');
+    if (radio) { radio.checked = true; }
+    return radio;
+  };
+  const fill = function (attr, val) {
+    const input = panel.querySelector("[data-cron-" + attr + "]");
+    if (input) { input.value = val; }
+  };
+  const match = /^(\d+)-(\d+)$/.exec(value);
+  const step = /^(\d+)\/(\d+)$/.exec(value);
+  const workday = /^(\d+)W$/.exec(value);
+  const nth = /^(\d+)#(\d+)$/.exec(value);
+  const lastweek = /^(\d+)L$/.exec(value);
+  if (value === "") {
+    if (key === "year") {
+      select("unappoint");
+    }
+  } else if (value === "*") {
+    select("every");
+  } else if (value === "?") {
+    select("unappoint");
+  } else if (value === "L") {
+    select("lastday");
+  } else if (key === "year" && /^\d+$/.test(value)) {
+    //固定年份不是单独的模式，用 start=end 的区间表达，语义等价且可回填
+    select("range");
+    fill("start", value);
+    fill("end", value);
+  } else if (match) {
+    select("range");
+    fill("start", match[1]);
+    fill("end", match[2]);
+  } else if (step) {
+    select("step");
+    fill("stepstart", step[1]);
+    fill("step", step[2]);
+  } else if (workday) {
+    select("workday");
+    fill("workday", workday[1]);
+  } else if (nth) {
+    select("nth");
+    fill("nthday", nth[1]);
+    fill("nthweek", nth[2]);
+  } else if (lastweek) {
+    select("lastweek");
+    fill("lastweekday", lastweek[1]);
+  } else if (/^[\d,]+$/.test(value)) {
+    select("list");
+    value.split(",").forEach(function (part) {
+      const item = panel.querySelector('[data-cron-item="' + Number(part) + '"]');
+      if (item) {
+        item.checked = true;
+        item.closest("label").classList.add("on");
+      }
+    });
+  }
+}
+
+function readCronPanelValue(key, panel) {
+  const radio = panel.querySelector('input[type="radio"]:checked');
+  if (!radio) {
+    return cronFields[CRON_KEYS.indexOf(key)];
+  }
+  const num = function (attr) {
+    const input = panel.querySelector("[data-cron-" + attr + "]");
+    return input ? input.value : "";
+  };
+  switch (radio.value) {
+    case "every": return "*";
+    case "unappoint": return key === "year" ? "" : (key === "month" ? "*" : "?");
+    case "range": return num("start") + "-" + num("end");
+    case "step": return num("stepstart") + "/" + num("step");
+    case "workday": return num("workday") + "W";
+    case "lastday": return "L";
+    case "nth": return num("nthday") + "#" + num("nthweek");
+    case "lastweek": return num("lastweekday") + "L";
+    case "list": {
+      const items = Array.prototype.slice.call(panel.querySelectorAll("[data-cron-item]:checked"))
+        .map(function (item) { return Number(item.dataset.cronItem); })
+        .sort(function (a, b) { return a - b; });
+      const total = panel.querySelectorAll("[data-cron-item]").length;
+      if (items.length === 0) {
+        return key === "day" || key === "week" ? "?" : "*";
+      }
+      if (items.length === total) {
+        return "*";
+      }
+      return items.join(",");
+    }
+    default:
+      return cronFields[CRON_KEYS.indexOf(key)];
+  }
+}
+
+/** 日与周互斥：一个字段有具体值时，另一个字段自动置为 ? */
+function setCronField(key, value) {
+  const index = CRON_KEYS.indexOf(key);
+  if (index < 0) {
+    return;
+  }
+  cronFields[index] = value;
+  if (key === "week" && value !== "?") {
+    cronFields[3] = "?";
+    applyCronValueToPanel("day", "?");
+  } else if (key === "day" && value !== "?") {
+    cronFields[5] = "?";
+    applyCronValueToPanel("week", "?");
+  } else if (key === "week" && value === "?" && cronFields[3] === "?") {
+    //两个字段同时为 ? 是非法表达式，恢复日为 *
+    cronFields[3] = "*";
+    applyCronValueToPanel("day", "*");
+  } else if (key === "day" && value === "?" && cronFields[5] === "?") {
+    cronFields[5] = "*";
+    applyCronValueToPanel("week", "*");
+  }
+}
+
+function bindCronPanel(panel, tab) {
+  panel.addEventListener("change", function (event) {
+    const target = event.target;
+    if (target.matches && target.matches('input[type="radio"]')) {
+      if (target.value === "list") {
+        if (panel.querySelectorAll("[data-cron-item]:checked").length === 0) {
+          const first = panel.querySelector("[data-cron-item]");
+          if (first) {
+            first.checked = true;
+            first.closest("label").classList.add("on");
+          }
+        }
+      } else {
+        panel.querySelectorAll("[data-cron-item]").forEach(function (item) {
+          item.checked = false;
+          item.closest("label").classList.remove("on");
+        });
+      }
+      onCronPanelChanged(tab.key, panel);
+    } else if (target.matches && target.matches("[data-cron-item]")) {
+      target.closest("label").classList.toggle("on", target.checked);
+      //直接点复选框时自动切到“指定”，否则用户看到的勾选不会反映到表达式
+      const listRadio = panel.querySelector('input[type="radio"][value="list"]');
+      if (listRadio) {
+        listRadio.checked = true;
+      }
+      onCronPanelChanged(tab.key, panel);
+    }
+  });
+  panel.addEventListener("focusin", function (event) {
+    if (event.target.matches && event.target.matches('input[type="number"]')) {
+      const label = event.target.closest("label");
+      const radio = label ? label.querySelector('input[type="radio"]') : null;
+      if (radio) {
+        radio.checked = true;
+      }
+    }
+  });
+  panel.addEventListener("input", function (event) {
+    if (event.target.matches && event.target.matches('input[type="number"]')) {
+      onCronPanelChanged(tab.key, panel);
+    }
+  });
+}
+
+function onCronPanelChanged(key, panel) {
+  setCronField(key, readCronPanelValue(key, panel));
+  const input = document.getElementById("geoCronInput");
+  input.value = cronExpression();
+  requestCronPreview(true);
+}
+
+function selectCronTab(key) {
+  cronActive = key;
+  document.querySelectorAll(".cron-tabs button").forEach(function (button) {
+    button.setAttribute("aria-selected", button.dataset.cronTab === key ? "true" : "false");
+  });
+  document.querySelectorAll("[data-cron-panel]").forEach(function (panel) {
+    panel.classList.toggle("active", panel.dataset.cronPanel === key);
+  });
+}
+
+function buildCronBuilder() {
+  const tabsBox = document.querySelector(".cron-tabs");
+  const panelsBox = document.getElementById("cronPanels");
+  tabsBox.innerHTML = "";
+  panelsBox.innerHTML = "";
+  CRON_TABS.forEach(function (tab) {
+    const tabButton = document.createElement("button");
+    tabButton.type = "button";
+    tabButton.setAttribute("role", "tab");
+    tabButton.dataset.cronTab = tab.key;
+    tabButton.setAttribute("aria-selected", tab.key === cronActive ? "true" : "false");
+    tabButton.textContent = tab.label;
+    tabButton.addEventListener("click", function () { selectCronTab(tab.key); });
+    tabsBox.appendChild(tabButton);
+
+    const panel = document.createElement("div");
+    panel.className = "cron-panel" + (tab.key === cronActive ? " active" : "");
+    panel.dataset.cronPanel = tab.key;
+    panel.setAttribute("role", "tabpanel");
+    panel.innerHTML = cronPanelHtml(tab);
+    panelsBox.appendChild(panel);
+    bindCronPanel(panel, tab);
+  });
+}
+
+function cronTextToFields(cron) {
+  const parts = cron.trim().split(/\s+/).filter(function (part) { return part !== ""; });
+  if (parts.length !== 6 && parts.length !== 7) {
+    return false;
+  }
+  cronFields = parts.concat(parts.length === 6 ? [""] : []);
+  CRON_TABS.forEach(function (tab) {
+    applyCronValueToPanel(tab.key, cronFields[CRON_KEYS.indexOf(tab.key)]);
+  });
+  return true;
+}
+
+function updateSaveEnabled() {
+  document.getElementById("geoScheduleSave").disabled = !(cronValid && geoDialogLoaded);
+}
+
+function setCronValidity(valid, message) {
+  cronValid = valid;
+  const state = document.getElementById("geoCronState");
+  state.textContent = valid ? "✓ 有效" : message;
+  state.className = "schedule-cron-state " + (valid ? "ok" : "bad");
+  updateSaveEnabled();
+}
+
+function requestCronPreview(immediate) {
+  clearTimeout(cronPreviewTimer);
+  cronPreviewTimer = setTimeout(function () {
+    const cron = document.getElementById("geoCronInput").value.trim();
+    cronPreview(cron);
+  }, immediate ? 0 : 300);
+}
+
+async function cronPreview(cron) {
+  const requestId = ++cronPreviewRequestId;
+  const list = document.getElementById("geoCronPreview");
+  if (!cron) {
+    setCronValidity(false, "Cron 表达式不能为空");
+    list.innerHTML = "";
+    return;
+  }
+  try {
+    const response = await fetch("/api/geo/schedule/preview?count=5&cron=" + encodeURIComponent(cron));
+    if (requestId !== cronPreviewRequestId) {
+      return;
+    }
+    if (!response.ok) {
+      setCronValidity(false, await response.text());
+      list.innerHTML = "";
+      return;
+    }
+    const times = await response.json();
+    if (requestId !== cronPreviewRequestId) {
+      return;
+    }
+    if (!Array.isArray(times) || times.length === 0) {
+      setCronValidity(false, "Cron 表达式没有有效的运行时间");
+      list.innerHTML = "";
+      return;
+    }
+    setCronValidity(true, "");
+    list.innerHTML = times.map(function (time) {
+      return "<li>" + esc(formatGeoTime(time)) + "</li>";
+    }).join("");
+  } catch (error) {
+    if (requestId === cronPreviewRequestId) {
+      setCronValidity(false, "校验失败：" + (error && error.message ? error.message : error));
+      list.innerHTML = "";
+    }
+  }
+}
+
+async function loadGeoSchedule() {
+  const badge = document.getElementById("geoScheduleBadge");
+  try {
+    const response = await fetch("/api/geo/schedule");
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+    const data = await response.json();
+    geoScheduleCache = data;
+    geoScheduleTimezone = data.timezone || "";
+    badge.textContent = data.enabled ? "· " + data.cron : "· 已关闭";
+  } catch (error) {
+    badge.textContent = "· 未知";
+  }
+}
+
+function populateGeoSchedule(data) {
+  const input = document.getElementById("geoCronInput");
+  document.getElementById("geoScheduleEnabled").checked = !!data.enabled;
+  input.value = data.cron;
+  cronTextToFields(data.cron);
+  document.getElementById("geoScheduleLast").textContent = data.lastSuccessMillis
+    ? formatGeoTime(data.lastSuccessMillis) : "未知";
+  document.getElementById("geoScheduleTz").textContent = data.timezone || "—";
+  document.getElementById("geoScheduleNext").textContent = data.nextRunMillis
+    ? formatGeoTime(data.nextRunMillis) : "—";
+}
+
+async function openGeoScheduleDialog() {
+  const dialog = document.getElementById("geoScheduleDialog");
+  const state = document.getElementById("geoScheduleState");
+  const requestId = ++geoDialogRequestId;
+  state.textContent = "读取设置中…";
+  state.style.color = "";
+  geoDialogLoaded = false;
+  cronValid = false;
+  updateSaveEnabled();
+  if (!document.querySelector(".cron-tabs button")) {
+    buildCronBuilder();
+  }
+  if (geoScheduleCache) {
+    //先用上次加载的数据填充，避免加载期间显示默认值并被误保存
+    geoScheduleTimezone = geoScheduleCache.timezone || geoScheduleTimezone;
+    populateGeoSchedule(geoScheduleCache);
+  } else {
+    cronFields = ["0", "0", "3", "*", "*", "?", ""];
+    cronTextToFields(cronExpression());
+    document.getElementById("geoCronInput").value = cronExpression();
+  }
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+  try {
+    const response = await fetch("/api/geo/schedule");
+    if (requestId !== geoDialogRequestId) {
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+    const data = await response.json();
+    if (requestId !== geoDialogRequestId) {
+      return;
+    }
+    geoScheduleCache = data;
+    geoScheduleTimezone = data.timezone || "";
+    populateGeoSchedule(data);
+    geoDialogLoaded = true;
+    updateSaveEnabled();
+    state.textContent = "";
+    requestCronPreview(true);
+  } catch (error) {
+    if (requestId !== geoDialogRequestId) {
+      return;
+    }
+    state.textContent = "读取设置失败，请关闭后重试：" + (error && error.message ? error.message : error);
+    state.style.color = "var(--accent)";
+  }
+}
+
+async function saveGeoSchedule() {
+  const state = document.getElementById("geoScheduleState");
+  const cron = document.getElementById("geoCronInput").value.trim();
+  if (!geoDialogLoaded) {
+    state.textContent = "下载设置尚未加载完成，请关闭后重试";
+    state.style.color = "var(--accent)";
+    return;
+  }
+  if (!cronValid) {
+    state.textContent = "Cron 表达式无效，无法保存";
+    state.style.color = "var(--accent)";
+    return;
+  }
+  const enabled = document.getElementById("geoScheduleEnabled").checked;
+  const body = "enabled=" + (enabled ? "1" : "0") + "&cron=" + encodeURIComponent(cron);
+  try {
+    const response = await fetch("/api/geo/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "X-Routing-Admin": "1" },
+      body: body
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      state.textContent = "保存失败：" + text;
+      state.style.color = "var(--accent)";
+      return;
+    }
+    document.getElementById("geoScheduleDialog").close();
+    await loadGeoSchedule();
+  } catch (error) {
+    state.textContent = "保存失败：" + (error && error.message ? error.message : error);
+    state.style.color = "var(--accent)";
+  }
+}
+
 async function loadStatus() {
   const response = await fetch("/api/status");
   const data = await response.json();
@@ -1213,6 +1874,7 @@ document.querySelectorAll(".tabs button").forEach(function (button) {
     if (button.dataset.tab === "geo") {
       loadGeoDownloadSettings();
       loadGeoHistory();
+      loadGeoSchedule();
     }
   });
 });
@@ -1280,6 +1942,33 @@ document.getElementById("mode").addEventListener("change", function () {
   document.getElementById("final").disabled = this.value !== "rule";
 });
 document.getElementById("updateGeo").addEventListener("click", updateGeo);
+
+const geoScheduleDialog = document.getElementById("geoScheduleDialog");
+document.getElementById("geoScheduleOpen").addEventListener("click", openGeoScheduleDialog);
+document.getElementById("geoScheduleClose").addEventListener("click", function () {
+  geoScheduleDialog.close();
+});
+document.getElementById("geoScheduleCancel").addEventListener("click", function () {
+  geoScheduleDialog.close();
+});
+document.getElementById("geoScheduleSave").addEventListener("click", saveGeoSchedule);
+document.getElementById("geoCronInput").addEventListener("input", function () {
+  requestCronPreview(false);
+});
+document.getElementById("geoCronInput").addEventListener("blur", function () {
+  if (this.value.trim()) {
+    cronTextToFields(this.value);
+  }
+});
+geoScheduleDialog.addEventListener("click", function (event) {
+  if (event.target === geoScheduleDialog) {
+    geoScheduleDialog.close();
+  }
+});
+geoScheduleDialog.addEventListener("close", function () {
+  document.getElementById("geoScheduleOpen").focus();
+});
+
 const geoProxyUrl = document.getElementById("geoProxyUrl");
 const geoProxyUsername = document.getElementById("geoProxyUsername");
 const geoProxyPassword = document.getElementById("geoProxyPassword");

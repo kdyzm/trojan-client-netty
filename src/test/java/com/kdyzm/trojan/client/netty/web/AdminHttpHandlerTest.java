@@ -5,6 +5,7 @@ import com.kdyzm.trojan.client.netty.geo.GeoDownloadSettings;
 import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoUpdateRecord;
+import com.kdyzm.trojan.client.netty.geo.GeoUpdateSchedule;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
@@ -40,6 +41,8 @@ public class AdminHttpHandlerTest {
     private static final class FakeGeoAdmin implements GeoAdmin {
         private GeoDownloadSettings settings = GeoDownloadSettings.direct();
         private java.util.List<GeoUpdateRecord> history = Collections.emptyList();
+        private GeoUpdateSchedule schedule = new GeoUpdateSchedule(true, "0 0 3 * * ?");
+        private long nextRunMillis;
 
         @Override
         public GeoStatus status() {
@@ -76,6 +79,50 @@ public class AdminHttpHandlerTest {
         @Override
         public String localProxyUrl() {
             return "http://127.0.0.1:10809";
+        }
+
+        @Override
+        public GeoUpdateSchedule updateSchedule() {
+            return schedule;
+        }
+
+        @Override
+        public void saveUpdateSchedule(boolean enabled, String cron) {
+            schedule = new GeoUpdateSchedule(enabled, cron);
+            nextRunMillis = enabled ? previewRuns(cron, 1).get(0) : 0L;
+        }
+
+        @Override
+        public long nextRunMillis() {
+            return nextRunMillis;
+        }
+
+        @Override
+        public long lastSuccessMillis() {
+            return 1764200000000L;
+        }
+
+        @Override
+        public java.util.List<Long> previewRuns(String cron, int count) {
+            com.kdyzm.trojan.client.netty.geo.cron.CronExpression expression =
+                    GeoUpdateSchedule.parse(cron);
+            java.util.List<Long> times = new java.util.ArrayList<>();
+            java.util.Date cursor = new java.util.Date();
+            for (int i = 0; i < (count <= 0 ? 5 : count); i++) {
+                try {
+                    cursor = expression.getNextValidTimeAfter(cursor);
+                } catch (RuntimeException e) {
+                    throw new IllegalArgumentException("Cron 表达式没有有效的运行时间");
+                }
+                if (cursor == null) {
+                    break;
+                }
+                times.add(cursor.getTime());
+            }
+            if (times.isEmpty()) {
+                throw new IllegalArgumentException("Cron 表达式没有有效的运行时间");
+            }
+            return times;
         }
     }
 
@@ -273,6 +320,74 @@ public class AdminHttpHandlerTest {
         assertTrue(json.contains("\"success\":true"));
         assertTrue(json.contains("\"geoipBytes\":10"));
         response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoScheduleApi() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse response = request(fixture.handler, get("/api/geo/schedule"));
+        assertEquals(HttpResponseStatus.OK, response.status());
+        String json = response.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"enabled\":true"));
+        assertTrue(json.contains("\"cron\":\"0 0 3 * * ?\""));
+        assertTrue(json.contains("\"nextRuns\":["));
+        assertTrue(json.contains("\"timezone\":"));
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoScheduleSaveAndPreview() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        String cron = java.net.URLEncoder.encode("0 0/30 * * * ?", "UTF-8");
+
+        FullHttpResponse saved = request(fixture.handler,
+                post("/api/geo/schedule", "enabled=1&cron=" + cron, true));
+        assertEquals(HttpResponseStatus.OK, saved.status());
+        saved.release();
+
+        FullHttpResponse read = request(fixture.handler, get("/api/geo/schedule"));
+        String json = read.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"cron\":\"0 0/30 * * * ?\""));
+        read.release();
+
+        FullHttpResponse preview = request(fixture.handler,
+                get("/api/geo/schedule/preview?cron=" + cron + "&count=3"));
+        assertEquals(HttpResponseStatus.OK, preview.status());
+        String times = preview.content().toString(CharsetUtil.UTF_8);
+        assertTrue(times.startsWith("["));
+        assertEquals(3, times.split(",").length);
+        preview.release();
+
+        FullHttpResponse invalid = request(fixture.handler,
+                get("/api/geo/schedule/preview?cron=" + java.net.URLEncoder.encode("bad cron", "UTF-8")));
+        assertEquals(HttpResponseStatus.BAD_REQUEST, invalid.status());
+        invalid.release();
+
+        FullHttpResponse invalidSave = request(fixture.handler,
+                post("/api/geo/schedule", "enabled=1&cron=bad", true));
+        assertEquals(HttpResponseStatus.BAD_REQUEST, invalidSave.status());
+        invalidSave.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testGeoSchedulePoisonCronRejected() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        for (String cron : new String[]{"0 0 3 * L ?", "0 0 3 31 2 ?", "0 0 3 * * ? 1970-1970"}) {
+            String encoded = java.net.URLEncoder.encode(cron, "UTF-8");
+            FullHttpResponse preview = request(fixture.handler,
+                    get("/api/geo/schedule/preview?cron=" + encoded));
+            assertEquals("预览应返回 400: " + cron, HttpResponseStatus.BAD_REQUEST, preview.status());
+            assertTrue(preview.content().toString(CharsetUtil.UTF_8).length() > 0);
+            preview.release();
+
+            FullHttpResponse saved = request(fixture.handler,
+                    post("/api/geo/schedule", "enabled=1&cron=" + encoded, true));
+            assertEquals("保存应返回 400: " + cron, HttpResponseStatus.BAD_REQUEST, saved.status());
+            saved.release();
+        }
         fixture.executor.destroy();
     }
 

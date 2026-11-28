@@ -1,5 +1,6 @@
 package com.kdyzm.trojan.client.netty.geo;
 
+import com.kdyzm.trojan.client.netty.geo.cron.CronExpression;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.DataPaths;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
@@ -17,6 +18,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Properties;
@@ -24,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -61,6 +64,10 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     private volatile long lastSuccessMillis;
     private volatile boolean closed = false;
     private final Properties meta = new Properties();
+    private final Object scheduleLock = new Object();
+    private volatile GeoUpdateSchedule schedule = new GeoUpdateSchedule(false, GeoUpdateSchedule.DEFAULT_CRON);
+    private ScheduledFuture<?> scheduledFuture;
+    private volatile long nextRunMillis;
 
     public GeoManager(ConfigProperties properties, DataPaths dataPaths, RoutingRegistry registry,
                       ConfigExecutor configExecutor, GeoDownloader downloader,
@@ -75,30 +82,158 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     }
 
     /**
-     * 加载本地数据并启动定时任务；缺失 dat 的首次下载见 {@link #downloadIfMissing()}，
+     * 加载本地数据与定时配置；真正的首发/补检/排期见 {@link #startScheduler()}，
      * 必须由启动入口在代理端口 bind 完成后调用。
      */
     public void initialize() {
         loadMeta();
         GeoData initial = loadFromDisk();
         registry.rebuildGeo(initial);
-        if (properties.getGeoUpdateIntervalHours() > 0) {
-            scheduler.scheduleWithFixedDelay(
-                    () -> updateNow(GeoUpdateRecord.TRIGGER_SCHEDULED),
-                    properties.getGeoUpdateIntervalHours(), properties.getGeoUpdateIntervalHours(), TimeUnit.HOURS);
-        }
+        schedule = settingsStore.scheduleOr(properties.getGeoUpdateIntervalHours());
     }
 
     /**
-     * 端口就绪后调用：dat 缺失时触发一次启动下载。
+     * 端口就绪后调用：dat 缺失或已错过计划时补一次下载，然后按 cron 排下一次。
      * 延迟到 bind 之后，保证“本地 HTTP 代理”模式首次下载时本机代理已经可用。
      */
-    public void downloadIfMissing() {
+    public void startScheduler() {
+        GeoUpdateSchedule current = schedule;
         boolean missing = !Files.exists(dataPaths.geoipFile())
                 || !Files.exists(dataPaths.geositeFile());
         if (missing) {
             updateNow(GeoUpdateRecord.TRIGGER_STARTUP);
+        } else if (current.isEnabled() && isMissed(current)) {
+            log.info("检测到已错过的定时更新，启动后补一次");
+            updateNow(GeoUpdateRecord.TRIGGER_STARTUP);
         }
+        applySchedule(current);
+    }
+
+    /**
+     * 上次成功下载时间之后应该有一次触发，但触发时刻已经过去 → 视为错过。
+     * 没有下载时间（无 geo-meta 的旧部署）时不做补检，避免每次启动都下载。
+     */
+    private boolean isMissed(GeoUpdateSchedule current) {
+        long lastSuccess = lastSuccessFromMeta();
+        if (lastSuccess <= 0 || lastSuccess > System.currentTimeMillis()) {
+            return false;
+        }
+        try {
+            Date next = current.nextAfter(new Date(lastSuccess));
+            return next.getTime() <= System.currentTimeMillis();
+        } catch (RuntimeException e) {
+            log.warn("判断是否错过定时更新失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private synchronized void applySchedule(GeoUpdateSchedule current) {
+        synchronized (scheduleLock) {
+            //触发任务使用的是旧快照：期间被保存/禁用过就不要再排期，避免覆盖新配置
+            if (current != null && current != schedule) {
+                return;
+            }
+            if (scheduledFuture != null) {
+                scheduledFuture.cancel(false);
+                scheduledFuture = null;
+            }
+            nextRunMillis = 0L;
+            if (closed || current == null || !current.isEnabled()) {
+                return;
+            }
+            Date next;
+            try {
+                next = current.nextAfter(new Date());
+            } catch (RuntimeException e) {
+                log.warn("Cron 表达式没有未来触发时间: {}（{}）", current.getCron(), e.getMessage());
+                return;
+            }
+            long delay = Math.max(0L, next.getTime() - System.currentTimeMillis());
+            scheduledFuture = scheduler.schedule(() -> onScheduleFire(current), delay, TimeUnit.MILLISECONDS);
+            nextRunMillis = next.getTime();
+        }
+    }
+
+    private void onScheduleFire(GeoUpdateSchedule fired) {
+        try {
+            updateNow(GeoUpdateRecord.TRIGGER_SCHEDULED);
+        } catch (RuntimeException e) {
+            log.warn("定时更新触发失败: {}", e.getMessage());
+        } finally {
+            //更新是异步的，这里按 cron 立刻排下一次，不受下载耗时影响；
+            //applySchedule 会校验当前计划是否仍是这次触发时的快照
+            applySchedule(fired);
+        }
+    }
+
+    /** 保存新的定时计划并立即重排；关闭时取消已排任务 */
+    @Override
+    public void saveUpdateSchedule(boolean enabled, String cron) throws IOException {
+        GeoUpdateSchedule fresh = settingsStore.saveSchedule(enabled, cron);
+        schedule = fresh;
+        applySchedule(fresh);
+    }
+
+    @Override
+    public GeoUpdateSchedule updateSchedule() {
+        return schedule;
+    }
+
+    @Override
+    public long nextRunMillis() {
+        return nextRunMillis;
+    }
+
+    @Override
+    public java.util.List<Long> previewRuns(String cron, int count) {
+        CronExpression expression = GeoUpdateSchedule.parse(cron);
+        int limit = count <= 0 ? 5 : Math.min(count, 20);
+        java.util.List<Long> result = new java.util.ArrayList<>(limit);
+        Date cursor = new Date();
+        for (int i = 0; i < limit; i++) {
+            Date next;
+            try {
+                next = expression.getNextValidTimeAfter(cursor);
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Cron 表达式没有有效的运行时间");
+            }
+            if (next == null) {
+                break;
+            }
+            cursor = next;
+            result.add(cursor.getTime());
+        }
+        if (result.isEmpty()) {
+            throw new IllegalArgumentException("Cron 表达式没有有效的运行时间");
+        }
+        return result;
+    }
+
+    /** 两个 dat 中较新的下载时间（用于页面展示“上次成功”）；都没有时返回 0 */
+    private long lastSuccessFromMeta() {
+        long geoip = metaTime(dataPaths.geoipFile());
+        long geosite = metaTime(dataPaths.geositeFile());
+        return Math.max(geoip, geosite);
+    }
+
+    private long metaTime(Path path) {
+        synchronized (meta) {
+            String value = metaValue(path, "downloadedAt");
+            if (value == null) {
+                return 0L;
+            }
+            try {
+                return Long.parseLong(value);
+            } catch (NumberFormatException e) {
+                return 0L;
+            }
+        }
+    }
+
+    @Override
+    public long lastSuccessMillis() {
+        long persisted = lastSuccessFromMeta();
+        return Math.max(persisted, lastSuccessMillis);
     }
 
     public boolean updateNow() {
@@ -214,6 +349,13 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        synchronized (scheduleLock) {
+            if (scheduledFuture != null) {
+                scheduledFuture.cancel(false);
+                scheduledFuture = null;
+            }
+            nextRunMillis = 0L;
+        }
         scheduler.shutdownNow();
         downloadExecutor.shutdownNow();
     }

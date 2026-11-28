@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
 import javax.annotation.PostConstruct;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -19,8 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Geo 下载设置的持久化：data/geo-settings.yml，原子写入，启动时加载。
- * 文件不存在或损坏时回落到直连，不阻断启动。
+ * Geo 下载设置与定时更新的持久化：data/geo-settings.yml，原子写入，启动时加载。
+ * 文件不存在或损坏时回落到直连，不阻断启动；schedule 未配置时返回 null，
+ * 由调用方按旧配置 geo.update.intervalHours 生成默认值。
  */
 @Slf4j
 @Component
@@ -28,6 +28,7 @@ public class GeoDownloadSettingsStore {
 
     private final Path file;
     private volatile GeoDownloadSettings settings = GeoDownloadSettings.direct();
+    private volatile GeoUpdateSchedule schedule;
 
     @Autowired
     public GeoDownloadSettingsStore(DataPaths dataPaths) {
@@ -47,13 +48,26 @@ public class GeoDownloadSettingsStore {
         return settings;
     }
 
+    /** 已保存的定时计划；未配置过时返回 null */
+    public GeoUpdateSchedule currentSchedule() {
+        return schedule;
+    }
+
+    /** 已保存的定时计划；未配置时按旧配置的 intervalHours 生成默认值 */
+    public GeoUpdateSchedule scheduleOr(int intervalHours) {
+        GeoUpdateSchedule saved = schedule;
+        return saved != null ? saved : GeoUpdateSchedule.fromIntervalHours(intervalHours);
+    }
+
     public synchronized void load() {
+        schedule = null;
         if (!Files.isRegularFile(file)) {
             settings = GeoDownloadSettings.direct();
             return;
         }
-        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            Map<String, Object> values = new Yaml().load(reader);
+        try {
+            String text = quoteScheduleCron(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+            Map<String, Object> values = new Yaml().load(text);
             if (values == null) {
                 settings = GeoDownloadSettings.direct();
                 return;
@@ -64,9 +78,42 @@ public class GeoDownloadSettingsStore {
             String password = stringValue(values.get("proxyPassword"));
             settings = new GeoDownloadSettings(GeoDownloadSettings.Mode.parse(
                     mode == null || mode.isEmpty() ? "direct" : mode), url, username, password);
+            schedule = readSchedule(values);
         } catch (Exception e) {
-            log.warn("读取 Geo 下载设置失败，回落为直连: {}", e.getMessage());
-            settings = GeoDownloadSettings.direct();
+            //解析失败时保持上一次成功加载的配置，避免把代理设置误重置为直连后又被页面保存落盘
+            log.warn("读取 geo-settings.yml 失败，沿用上次成功加载的配置: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 手写 YAML 时未加引号的 cron（如 scheduleCron: * * * * * ?）会被当作别名/注释导致整份文件解析失败。
+     * 解析前把该字段值统一包成单引号，兼容手工编辑。
+     */
+    static String quoteScheduleCron(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replaceAll("(?m)^(\\s*scheduleCron:\\s*)([^\\s'\"].*)$",
+                "$1'$2'");
+    }
+
+    private GeoUpdateSchedule readSchedule(Map<String, Object> values) {
+        Object enabledValue = values.get("scheduleEnabled");
+        String cron = stringValue(values.get("scheduleCron"));
+        if (enabledValue == null && (cron == null || cron.isEmpty())) {
+            return null;
+        }
+        boolean enabled = enabledValue instanceof Boolean
+                ? (Boolean) enabledValue : Boolean.parseBoolean(stringValue(enabledValue));
+        if (cron == null || cron.isEmpty()) {
+            cron = GeoUpdateSchedule.DEFAULT_CRON;
+        }
+        try {
+            return new GeoUpdateSchedule(enabled, cron);
+        } catch (IllegalArgumentException e) {
+            //已显式配置过但内容无效：关闭自动更新，不能回落到 intervalHours 把禁用重新打开
+            log.warn("geo-settings.yml 中的定时更新配置无效，已关闭自动更新: {}", e.getMessage());
+            return new GeoUpdateSchedule(false, GeoUpdateSchedule.DEFAULT_CRON);
         }
     }
 
@@ -90,13 +137,23 @@ public class GeoDownloadSettingsStore {
         return fresh;
     }
 
+    public synchronized GeoUpdateSchedule saveSchedule(boolean enabled, String cron) throws IOException {
+        GeoUpdateSchedule fresh = new GeoUpdateSchedule(enabled, cron);
+        save(settings, fresh);
+        return fresh;
+    }
+
     public synchronized void save(GeoDownloadSettings fresh) throws IOException {
-        Path parent = file.getParent();
+        save(fresh, schedule);
+    }
+
+    private void save(GeoDownloadSettings fresh, GeoUpdateSchedule freshSchedule) throws IOException {
+        Path target = file.toAbsolutePath();
+        Path parent = target.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Path temp = Files.createTempFile(parent == null ? file.toAbsolutePath().getParent() : parent,
-                "geo-settings", ".tmp");
+        Path temp = Files.createTempFile(parent, "geo-settings", ".tmp");
         try {
             Map<String, Object> values = new LinkedHashMap<>();
             values.put("version", 1);
@@ -104,16 +161,21 @@ public class GeoDownloadSettingsStore {
             values.put("proxyUrl", fresh.getProxyUrl());
             values.put("proxyUsername", fresh.getProxyUsername());
             values.put("proxyPassword", fresh.getProxyPassword());
+            if (freshSchedule != null) {
+                values.put("scheduleEnabled", freshSchedule.isEnabled());
+                values.put("scheduleCron", freshSchedule.getCron());
+            }
             try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
                 new Yaml().dump(values, writer);
             }
             try {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING,
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
             }
             settings = fresh;
+            schedule = freshSchedule;
         } finally {
             Files.deleteIfExists(temp);
         }

@@ -10,7 +10,9 @@ import java.nio.file.Files;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class GeoDownloadSettingsStoreTest {
 
@@ -99,5 +101,108 @@ public class GeoDownloadSettingsStoreTest {
         GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
         store.initialize();
         assertEquals(GeoDownloadSettings.Mode.DIRECT, store.current().getMode());
+    }
+
+    @Test
+    public void testMissingScheduleFallsBackToIntervalHours() throws Exception {
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(settingsFile().toPath());
+        store.initialize();
+        assertEquals(null, store.currentSchedule());
+
+        assertFalse(store.scheduleOr(0).isEnabled());
+        GeoUpdateSchedule hourly = store.scheduleOr(6);
+        assertTrue(hourly.isEnabled());
+        assertEquals("0 0 0/6 * * ?", hourly.getCron());
+        GeoUpdateSchedule daily = store.scheduleOr(24);
+        assertTrue(daily.isEnabled());
+        assertEquals(GeoUpdateSchedule.DEFAULT_CRON, daily.getCron());
+        GeoUpdateSchedule weekly = store.scheduleOr(168);
+        assertEquals("0 0 3 1/7 * ?", weekly.getCron());
+    }
+
+    @Test
+    public void testScheduleRoundTripPreservesDownloadSettings() throws Exception {
+        File file = settingsFile();
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.saveFromApi("custom-http", "http://127.0.0.1:7890", "alice", "secret", false);
+        store.saveSchedule(true, "0 0/30 * * * ?");
+
+        GeoDownloadSettingsStore reloaded = new GeoDownloadSettingsStore(file.toPath());
+        reloaded.initialize();
+        assertNotNull(reloaded.currentSchedule());
+        assertTrue(reloaded.currentSchedule().isEnabled());
+        assertEquals("0 0/30 * * * ?", reloaded.currentSchedule().getCron());
+        assertEquals(GeoDownloadSettings.Mode.CUSTOM_HTTP, reloaded.current().getMode());
+        assertEquals("alice", reloaded.current().getProxyUsername());
+        assertTrue(reloaded.current().isPasswordSet());
+
+        reloaded.saveFromApi("local-http", "", "", "", false);
+        GeoDownloadSettingsStore second = new GeoDownloadSettingsStore(file.toPath());
+        second.initialize();
+        assertEquals("0 0/30 * * * ?", second.currentSchedule().getCron());
+        assertEquals(GeoDownloadSettings.Mode.LOCAL_HTTP, second.current().getMode());
+    }
+
+    @Test
+    public void testInvalidScheduleRejectedAndNotSaved() throws Exception {
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(settingsFile().toPath());
+        store.saveSchedule(true, "0 0 3 * * ?");
+        try {
+            store.saveSchedule(true, "bad");
+            fail("非法 cron 应被拒绝");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+        assertEquals("0 0 3 * * ?", store.currentSchedule().getCron());
+    }
+
+    @Test
+    public void testInvalidScheduleInFileFailsClosed() throws Exception {
+        File file = settingsFile();
+        Files.write(file.toPath(),
+                ("mode: direct" + System.lineSeparator()
+                        + "scheduleEnabled: true" + System.lineSeparator()
+                        + "scheduleCron: 'bad cron'" + System.lineSeparator())
+                        .getBytes(StandardCharsets.UTF_8));
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.initialize();
+        assertNotNull(store.currentSchedule());
+        assertFalse("无效配置不能回退到 intervalHours 把默认更新重新打开",
+                store.currentSchedule().isEnabled());
+    }
+
+    @Test
+    public void testDisabledScheduleWithoutCronStaysDisabled() throws Exception {
+        File file = settingsFile();
+        Files.write(file.toPath(),
+                ("mode: direct" + System.lineSeparator()
+                        + "scheduleEnabled: false" + System.lineSeparator())
+                        .getBytes(StandardCharsets.UTF_8));
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.initialize();
+        assertNotNull(store.currentSchedule());
+        assertFalse(store.currentSchedule().isEnabled());
+        assertFalse(store.scheduleOr(24).isEnabled());
+    }
+
+    @Test
+    public void testUnquotedCronDoesNotBreakFile() throws Exception {
+        File file = settingsFile();
+        Files.write(file.toPath(),
+                ("mode: custom-http" + System.lineSeparator()
+                        + "proxyUrl: http://127.0.0.1:7890" + System.lineSeparator()
+                        + "proxyUsername: alice" + System.lineSeparator()
+                        + "proxyPassword: secret" + System.lineSeparator()
+                        + "scheduleEnabled: true" + System.lineSeparator()
+                        + "scheduleCron: * * * * * ?" + System.lineSeparator())
+                        .getBytes(StandardCharsets.UTF_8));
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.initialize();
+        assertEquals(GeoDownloadSettings.Mode.CUSTOM_HTTP, store.current().getMode());
+        assertEquals("http://127.0.0.1:7890", store.current().getProxyUrl());
+        assertTrue(store.current().isPasswordSet());
+        assertNotNull(store.currentSchedule());
+        assertTrue(store.currentSchedule().isEnabled());
+        assertEquals("* * * * * ?", store.currentSchedule().getCron());
     }
 }

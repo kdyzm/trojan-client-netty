@@ -128,6 +128,24 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
                         "application/json; charset=UTF-8");
                 return;
             }
+            if ("/api/geo/schedule/preview".equals(path)) {
+                handleGeoSchedulePreview(ctx, request);
+                return;
+            }
+            if ("/api/geo/schedule".equals(path)) {
+                com.kdyzm.trojan.client.netty.geo.GeoUpdateSchedule schedule = geoAdmin.updateSchedule();
+                List<Long> runs;
+                try {
+                    runs = geoAdmin.previewRuns(schedule.getCron(), 5);
+                } catch (RuntimeException e) {
+                    runs = java.util.Collections.emptyList();
+                }
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        AdminJsonWriter.geoSchedule(schedule, geoAdmin.lastSuccessMillis(),
+                                geoAdmin.nextRunMillis(), runs, java.util.TimeZone.getDefault().getID()),
+                        "application/json; charset=UTF-8");
+                return;
+            }
             if ("/api/status".equals(path)) {
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
                         AdminJsonWriter.status(rulesStore.state(), geoAdmin.status()),
@@ -163,6 +181,10 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             }
             if ("/api/geo/settings".equals(path)) {
                 handleGeoSettings(ctx, request);
+                return;
+            }
+            if ("/api/geo/schedule".equals(path)) {
+                handleGeoSchedule(ctx, request);
                 return;
             }
             respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
@@ -246,6 +268,47 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
         }
     }
 
+    private void handleGeoSchedulePreview(ChannelHandlerContext ctx, FullHttpRequest request) {
+        QueryStringDecoder query = new QueryStringDecoder(request.uri());
+        String cron = first(query.parameters(), "cron");
+        String countValue = first(query.parameters(), "count");
+        int count = 5;
+        if (countValue != null) {
+            try {
+                count = Integer.parseInt(countValue);
+            } catch (NumberFormatException ignored) {
+                count = 5;
+            }
+        }
+        try {
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                    AdminJsonWriter.times(geoAdmin.previewRuns(cron, count)),
+                    "application/json; charset=UTF-8");
+        } catch (RuntimeException e) {
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.BAD_REQUEST,
+                    errorMessage(e), "text/plain");
+        }
+    }
+
+    private void handleGeoSchedule(ChannelHandlerContext ctx, FullHttpRequest request) {
+        final HttpVersion version = request.protocolVersion();
+        QueryStringDecoder decoder = new QueryStringDecoder(
+                request.content().toString(CharsetUtil.UTF_8), false);
+        Map<String, List<String>> params = decoder.parameters();
+        String enabledValue = first(params, "enabled");
+        final boolean enabled = "1".equals(enabledValue) || "true".equalsIgnoreCase(enabledValue);
+        final String cron = first(params, "cron");
+        boolean accepted = configExecutor.submit(() -> {
+            geoAdmin.saveUpdateSchedule(enabled, cron);
+            return null;
+        }, ctx.executor(),
+                ignored -> respond(ctx, version, HttpResponseStatus.OK, "OK", "text/plain"),
+                error -> respondError(ctx, version, error));
+        if (!accepted) {
+            respond(ctx, version, HttpResponseStatus.CONFLICT, "busy", "text/plain");
+        }
+    }
+
     private String first(Map<String, List<String>> params, String key) {
         List<String> values = params.get(key);
         return values == null || values.isEmpty() ? null : values.get(0);
@@ -308,13 +371,23 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
     }
 
     private void respondError(ChannelHandlerContext ctx, HttpVersion version, Throwable error) {
+        String message = errorMessage(error);
         if (error instanceof RuleParseException) {
-            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, error.getMessage(), "text/plain");
+            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, message, "text/plain");
         } else if (error instanceof IOException) {
-            respond(ctx, version, HttpResponseStatus.INTERNAL_SERVER_ERROR, error.getMessage(), "text/plain");
+            respond(ctx, version, HttpResponseStatus.INTERNAL_SERVER_ERROR, message, "text/plain");
         } else {
-            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, error.getMessage(), "text/plain");
+            respond(ctx, version, HttpResponseStatus.BAD_REQUEST, message, "text/plain");
         }
+    }
+
+    /** 部分 JDK 异常（如 NoSuchElementException）的 message 为 null，不能直接拿去写响应体 */
+    private String errorMessage(Throwable error) {
+        if (error == null) {
+            return "unknown error";
+        }
+        String message = error.getMessage();
+        return message == null || message.isEmpty() ? error.getClass().getSimpleName() : message;
     }
 
     private void respond(ChannelHandlerContext ctx, HttpVersion version, HttpResponseStatus status,

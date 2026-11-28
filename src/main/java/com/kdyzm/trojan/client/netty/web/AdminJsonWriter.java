@@ -5,6 +5,7 @@ import com.kdyzm.trojan.client.netty.geo.GeoDownloadSettings;
 import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoUpdateRecord;
+import com.kdyzm.trojan.client.netty.geo.GeoUpdateSchedule;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
 import com.kdyzm.trojan.client.netty.rules.RulesState;
@@ -68,6 +69,28 @@ public final class AdminJsonWriter {
                 MiniJsonWriter.field("proxyUsername", settings.getProxyUsername()),
                 MiniJsonWriter.field("passwordSet", settings.isPasswordSet()),
                 MiniJsonWriter.fieldRaw("localProxyUrl", MiniJsonWriter.nullable(localProxyUrl)));
+    }
+
+    public static String geoSchedule(GeoUpdateSchedule schedule, long lastSuccessMillis,
+                                     long nextRunMillis, List<Long> nextRuns, String timezone) {
+        return MiniJsonWriter.object(
+                MiniJsonWriter.field("enabled", schedule.isEnabled()),
+                MiniJsonWriter.field("cron", schedule.getCron()),
+                MiniJsonWriter.field("lastSuccessMillis", lastSuccessMillis),
+                MiniJsonWriter.field("nextRunMillis", nextRunMillis),
+                MiniJsonWriter.fieldRaw("nextRuns", times(nextRuns)),
+                MiniJsonWriter.field("timezone", timezone));
+    }
+
+    public static String times(List<Long> values) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(values.get(i));
+        }
+        return sb.append(']').toString();
     }
 
     public static String geoHistory(List<GeoUpdateRecord> records) {

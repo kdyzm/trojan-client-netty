@@ -88,7 +88,7 @@ public class GeoManagerTest {
         GeoManager manager = manager(props, registry, executor, downloader);
         try {
             manager.initialize();
-            manager.downloadIfMissing();
+            manager.startScheduler();
             waitUntilIdle(manager);
             assertTrue(new File(props.getGeositePath()).exists());
             assertTrue(registry.current().getGeoData().matchSite("cn", "www.baidu.com"));
@@ -149,7 +149,7 @@ public class GeoManagerTest {
                 registry, executor, downloader, settingsStore, failingHistory);
         try {
             manager.initialize();
-            manager.downloadIfMissing();
+            manager.startScheduler();
             waitUntilIdle(manager);
             assertTrue(new File(props.getGeositePath()).exists());
             assertTrue(new File(props.getGeoipPath()).exists());
@@ -158,6 +158,180 @@ public class GeoManagerTest {
         } finally {
             manager.close();
             executor.destroy();
+        }
+    }
+
+    @Test
+    public void testMissedScheduleTriggersStartupDownload() throws Exception {
+        ConfigProperties props = props();
+        props.setGeoUpdateIntervalHours(24);
+        Files.write(new File(props.getGeositePath()).toPath(), oldGeoSiteData());
+        Files.write(new File(props.getGeoipPath()).toPath(), oldGeoIpData());
+        writeMeta(props, System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3));
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        GeoDownloader downloader = (url, maxBytes) -> {
+            calls.incrementAndGet();
+            return url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        };
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            manager.startScheduler();
+            waitUntilIdle(manager);
+            assertEquals(2, calls.get());
+            assertEquals(GeoUpdateRecord.TRIGGER_STARTUP, manager.updateHistory(10).get(0).getTrigger());
+            assertTrue(manager.nextRunMillis() > System.currentTimeMillis());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testFreshScheduleWaitsForNextRun() throws Exception {
+        ConfigProperties props = props();
+        props.setGeoUpdateIntervalHours(24);
+        Files.write(new File(props.getGeositePath()).toPath(), geoSiteData());
+        Files.write(new File(props.getGeoipPath()).toPath(), geoIpData());
+        writeMeta(props, System.currentTimeMillis());
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        GeoDownloader downloader = (url, maxBytes) -> {
+            calls.incrementAndGet();
+            return url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        };
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            manager.startScheduler();
+            Thread.sleep(200);
+            assertEquals(0, calls.get());
+            assertTrue(manager.nextRunMillis() > System.currentTimeMillis());
+            assertTrue(manager.lastSuccessMillis() > 0);
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testSaveScheduleReschedulesAndDisableCancels() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            manager.startScheduler();
+            assertEquals(0L, manager.nextRunMillis());
+
+            manager.saveUpdateSchedule(true, "0 0/30 * * * ?");
+            assertTrue(manager.nextRunMillis() > System.currentTimeMillis());
+            assertEquals("0 0/30 * * * ?", manager.updateSchedule().getCron());
+
+            manager.saveUpdateSchedule(false, "0 0/30 * * * ?");
+            assertEquals(0L, manager.nextRunMillis());
+            assertFalse(manager.updateSchedule().isEnabled());
+
+            try {
+                manager.saveUpdateSchedule(true, "bad cron");
+                org.junit.Assert.fail("非法 cron 应被拒绝");
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testPoisonScheduleRejectedAndPreviousKept() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            manager.initialize();
+            manager.startScheduler();
+            manager.saveUpdateSchedule(true, "0 0/30 * * * ?");
+            long next = manager.nextRunMillis();
+            assertTrue(next > 0);
+
+            for (String cron : new String[]{"0 0 3 * L ?", "0 0 3 31 2 ?", "0 0 3 * * ? 1970-1970",
+                    "0 0 3 * ? ?", "0 0 3 * * ? * *"}) {
+                try {
+                    manager.saveUpdateSchedule(true, cron);
+                    org.junit.Assert.fail("应拒绝 cron: " + cron);
+                } catch (IllegalArgumentException expected) {
+                    // expected
+                }
+            }
+            assertEquals("0 0/30 * * * ?", manager.updateSchedule().getCron());
+            assertEquals(next, manager.nextRunMillis());
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testPreviewRejectsPoisonCron() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            for (String cron : new String[]{"0 0 3 * L ?", "0 0 3 31 2 ?", "bad cron"}) {
+                try {
+                    manager.previewRuns(cron, 5);
+                    org.junit.Assert.fail("应拒绝 cron: " + cron);
+                } catch (IllegalArgumentException expected) {
+                    // expected
+                }
+            }
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    @Test
+    public void testPreviewRunsReturnsFiveFutureTimes() throws Exception {
+        ConfigProperties props = props();
+        RoutingRegistry registry = registryWithGeoRules();
+        ConfigExecutor executor = new ConfigExecutor();
+        GeoDownloader downloader = (url, maxBytes) -> url.endsWith("geosite.dat") ? geoSiteData() : geoIpData();
+        GeoManager manager = manager(props, registry, executor, downloader);
+        try {
+            java.util.List<Long> runs = manager.previewRuns("0 0 3 * * ?", 5);
+            assertEquals(5, runs.size());
+            long previous = System.currentTimeMillis();
+            for (Long run : runs) {
+                assertTrue(run > previous);
+                previous = run;
+            }
+        } finally {
+            manager.close();
+            executor.destroy();
+        }
+    }
+
+    private void writeMeta(ConfigProperties props, long downloadedAt) throws IOException {
+        File geoip = new File(props.getGeoipPath());
+        Properties meta = new Properties();
+        meta.setProperty(geoip.getAbsolutePath() + ".downloadedAt", String.valueOf(downloadedAt));
+        meta.setProperty(new File(props.getGeositePath()).getAbsolutePath() + ".downloadedAt",
+                String.valueOf(downloadedAt));
+        File metaFile = new File(geoip.getParentFile(), "geo-meta.properties");
+        try (java.io.OutputStream out = Files.newOutputStream(metaFile.toPath())) {
+            meta.store(out, "test");
         }
     }
 
