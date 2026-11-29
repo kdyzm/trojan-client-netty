@@ -1134,8 +1134,9 @@ async function saveSettings() {
 function fileCard(title, file) {
   return "<h3>" + title + "</h3>"
     + "<div class=\"kv\"><span>来源</span><span>" + esc(file.url || "未知") + "</span></div>"
+    + "<div class=\"kv\"><span>路径</span><span>" + esc(file.absolutePath || file.path || "未知") + "</span></div>"
     + "<div class=\"kv\"><span>存在</span><span>" + (file.exists ? "是" : "否") + "</span></div>"
-    + "<div class=\"kv\"><span>大小</span><span>" + file.size + " 字节</span></div>"
+    + "<div class=\"kv\"><span>大小</span><span>" + formatGeoBytes(file.size) + "</span></div>"
     + "<div class=\"kv\"><span>下载时间</span><span>" + (file.downloadedAt ? new Date(file.downloadedAt).toLocaleString() : "未知") + "</span></div>"
     + "<div class=\"kv\"><span>SHA-256</span><span>" + (file.sha256 ? esc(file.sha256.slice(0, 16)) + "…" : "未知") + "</span></div>";
 }
@@ -1278,7 +1279,8 @@ function formatGeoBytes(value) {
   const bytes = Number(value) || 0;
   if (bytes < 1024) { return bytes + " B"; }
   if (bytes < 1024 * 1024) { return (bytes / 1024).toFixed(1) + " KB"; }
-  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  if (bytes < 1024 * 1024 * 1024) { return (bytes / (1024 * 1024)).toFixed(1) + " MB"; }
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
 }
 
 function geoTriggerLabel(trigger) {

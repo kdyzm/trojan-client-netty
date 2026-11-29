@@ -47,8 +47,10 @@ public class AdminHttpHandlerTest {
         @Override
         public GeoStatus status() {
             return new GeoStatus(false, null, 0L,
-                    new GeoFileStatus("geoip.dat", "https://example.test/geoip.dat", true, 10L, 0L, null),
-                    new GeoFileStatus("geosite.dat", "https://example.test/geosite.dat", true, 20L, 0L, null),
+                    new GeoFileStatus("geoip.dat", "/data/geoip.dat",
+                            "https://example.test/geoip.dat", true, 10L, 0L, null),
+                    new GeoFileStatus("geosite.dat", "/data/geosite.dat",
+                            "https://example.test/geosite.dat", true, 20L, 0L, null),
                     Collections.<String>emptySet(), Collections.<String>emptySet());
         }
 

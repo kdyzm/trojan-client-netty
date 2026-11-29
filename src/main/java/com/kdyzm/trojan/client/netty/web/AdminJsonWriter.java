@@ -132,6 +132,7 @@ public final class AdminJsonWriter {
     private static String file(GeoFileStatus status) {
         return MiniJsonWriter.object(
                 MiniJsonWriter.field("path", status.getPath()),
+                MiniJsonWriter.field("absolutePath", status.getAbsolutePath()),
                 MiniJsonWriter.field("url", status.getUrl()),
                 MiniJsonWriter.field("exists", status.isExists()),
                 MiniJsonWriter.field("size", status.getSize()),

@@ -401,7 +401,7 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
             }
             sha = metaValue(path, "sha256");
         }
-        return new GeoFileStatus(displayPath, url, exists,
+        return new GeoFileStatus(displayPath, path.toAbsolutePath().toString(), url, exists,
                 exists ? path.toFile().length() : 0L, downloadedAt, sha);
     }
 

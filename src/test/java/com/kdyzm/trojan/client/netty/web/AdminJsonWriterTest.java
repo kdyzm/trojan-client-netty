@@ -38,12 +38,15 @@ public class AdminJsonWriterTest {
         RulesState state = new RulesState(Collections.emptyList(), RoutingSettings.defaults(),
                 2, 1000L, null);
         GeoStatus status = new GeoStatus(false, null, 0L,
-                new GeoFileStatus("geoip.dat", "https://example.test/geoip.dat", true, 10L, 5L, "abc"),
-                new GeoFileStatus("geosite.dat", "https://example.test/geosite.dat", false, 0L, 0L, null),
+                new GeoFileStatus("geoip.dat", "/data/geoip.dat",
+                        "https://example.test/geoip.dat", true, 10L, 5L, "abc"),
+                new GeoFileStatus("geosite.dat", "/data/geosite.dat",
+                        "https://example.test/geosite.dat", false, 0L, 0L, null),
                 Collections.singleton("cn"), Collections.emptySet());
         String json = AdminJsonWriter.status(state, status);
         assertTrue(json.contains("\"version\":2"));
         assertTrue(json.contains("\"geoip\""));
+        assertTrue(json.contains("\"absolutePath\":\"/data/geoip.dat\""));
         assertTrue(json.contains("\"missingGeositeCodes\":[]"));
     }
 
