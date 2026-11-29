@@ -165,13 +165,15 @@
     color: var(--accent);
   }
   .rule-hint[hidden] { display: none; }
-  .ops { white-space: nowrap; width: 112px; }
+  .ops { white-space: nowrap; width: 152px; }
   .icon-btn {
     appearance: none; border: 1px solid transparent; background: transparent;
     color: var(--muted); font-family: var(--mono); font-size: 14px;
     line-height: 1; cursor: pointer; padding: 5px 6px; border-radius: 0;
   }
   .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .icon-btn:disabled { opacity: .28; cursor: default; }
+  .icon-btn:disabled:hover { color: var(--muted); border-color: transparent; }
 
   .batch { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 14px; }
   .batch label {
@@ -295,6 +297,12 @@
     overflow: hidden;
   }
   .schedule-dialog::backdrop { background: rgba(23, 21, 18, .55); }
+  .rule-delete-dialog { width: min(460px, 94vw); }
+  .rule-delete-target {
+    font-family: var(--mono); font-size: 12px; color: var(--accent);
+    border-left: 2px solid var(--accent); padding-left: 9px;
+    margin: 8px 0 14px; overflow-wrap: anywhere;
+  }
   .schedule-inner { display: flex; flex-direction: column; max-height: 92vh; }
   .schedule-head {
     display: flex; justify-content: space-between; align-items: center;
@@ -919,6 +927,30 @@ GEOSITE,cn,DIRECT</code>
   </div>
 </dialog>
 
+<dialog id="ruleDeleteDialog" class="schedule-dialog rule-delete-dialog" aria-labelledby="ruleDeleteTitle">
+  <div class="schedule-inner">
+    <div class="schedule-head">
+      <div>
+        <div class="help-kicker">Rules / delete</div>
+        <div class="help-title" id="ruleDeleteTitle">删除规则</div>
+      </div>
+      <button class="help-close" id="ruleDeleteClose" type="button" aria-label="关闭删除确认">×</button>
+    </div>
+    <div class="schedule-body">
+      <p class="hint" style="margin:0">即将删除：</p>
+      <div class="rule-delete-target" id="ruleDeleteText"></div>
+      <p class="hint" style="margin:0">删除只在页面上生效，点击「保存规则」后才会写入 rules.yml。</p>
+    </div>
+    <div class="schedule-actions">
+      <span></span>
+      <div class="schedule-buttons">
+        <button class="btn" id="ruleDeleteCancel" type="button" autofocus>取消</button>
+        <button class="btn primary" id="ruleDeleteOk" type="button">删除</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <script>
 "use strict";
 const LF = String.fromCharCode(10);
@@ -947,14 +979,82 @@ function parseLine(line) {
   return { type: line.slice(0, first).trim(), value: line.slice(first + 1, last).trim(),
            action: line.slice(last + 1).trim() };
 }
-function ruleText() {
-  return rules.map(function (r) { return r.type + "," + r.value + "," + r.action; }).join(LF) + LF;
+function ruleSummary(rule) {
+  return rule.type + "," + rule.value + "," + rule.action;
 }
-function renderRules() {
+function ruleText() {
+  return rules.map(ruleSummary).join(LF) + LF;
+}
+function ruleNo(index) {
+  const n = index + 1;
+  return n < 10 ? "0" + n : String(n);
+}
+let ruleKeySeq = 0;
+
+/** 为规则分配稳定 key，供移动动效（FLIP）匹配同一行 */
+function ruleKey(rule) {
+  if (!rule.key) {
+    rule.key = ++ruleKeySeq;
+  }
+  return rule.key;
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** FLIP：重排前记录旧位置，重排后把行从旧位置过渡到新位置 */
+function playRuleRowAnimation(before) {
+  document.querySelectorAll("#ruleRows tr[data-key]").forEach(function (tr) {
+    if (typeof tr.animate !== "function") {
+      return;
+    }
+    const old = before[tr.dataset.key];
+    const now = tr.getBoundingClientRect();
+    if (old) {
+      const dy = old.top - now.top;
+      if (Math.abs(dy) > 1) {
+        tr.animate(
+          [{ transform: "translateY(" + dy + "px)" }, { transform: "translateY(0)" }],
+          { duration: 220, easing: "cubic-bezier(.2,.7,.3,1)" });
+      }
+    } else {
+      tr.animate(
+        [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 180, easing: "ease-out" });
+    }
+  });
+}
+
+function scrollRuleIntoView(key) {
+  const tr = document.querySelector("#ruleRows tr[data-key=\"" + key + "\"]");
+  if (tr) {
+    tr.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+}
+
+/**
+ * 重绘规则表。options.animate=true 时对位置变化的行播放动效；
+ * options.focusKey/options.focusAction 用于重排后把焦点还给同一操作按钮。
+ */
+//规则很多时逐行动画代价过高（两次全表布局 + O(n) 动画），超过阈值直接跳过动效
+const RULE_ANIMATION_MAX_ROWS = 200;
+
+function renderRules(options) {
+  const animate = !!(options && options.animate)
+    && !prefersReducedMotion()
+    && rules.length <= RULE_ANIMATION_MAX_ROWS;
   const body = document.getElementById("ruleRows");
+  const before = {};
+  if (animate) {
+    body.querySelectorAll("tr[data-key]").forEach(function (tr) {
+      before[tr.dataset.key] = tr.getBoundingClientRect();
+    });
+  }
   body.innerHTML = "";
   rules.forEach(function (rule, index) {
     const tr = document.createElement("tr");
+    tr.dataset.key = String(ruleKey(rule));
     const typeOptions = TYPES.map(function (t) {
       return "<option value=\"" + t + "\"" + (t === rule.type ? " selected" : "") + ">" + t + "</option>";
     }).join("");
@@ -962,19 +1062,37 @@ function renderRules() {
       return "<option value=\"" + a + "\"" + (a === rule.action ? " selected" : "") + ">" + a + "</option>";
     }).join("");
     const n = index + 1;
-    const no = n < 10 ? "0" + n : String(n);
+    const no = ruleNo(index);
+    const first = index === 0;
+    const last = index === rules.length - 1;
     tr.innerHTML = "<td class=\"idx\">" + no + "</td>"
       + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"type\" aria-label=\"第 " + n + " 条规则类型\">" + typeOptions + "</select></td>"
       + "<td><input class=\"rule-input\" type=\"text\" data-i=\"" + index + "\" data-f=\"value\" value=\"" + esc(rule.value) + "\" aria-label=\"第 " + n + " 条规则值\" aria-describedby=\"rule-hint-" + index + "\"><span class=\"rule-hint\" id=\"rule-hint-" + index + "\" hidden></span></td>"
       + "<td><select class=\"rule-select\" data-i=\"" + index + "\" data-f=\"action\" aria-label=\"第 " + n + " 条规则动作\">" + actionOptions + "</select></td>"
       + "<td class=\"ops\">"
-      + "<button class=\"icon-btn\" data-up=\"" + index + "\" title=\"上移\" aria-label=\"上移第 " + n + " 条规则\">↑</button>"
-      + "<button class=\"icon-btn\" data-down=\"" + index + "\" title=\"下移\" aria-label=\"下移第 " + n + " 条规则\">↓</button>"
+      + "<button class=\"icon-btn\" data-top=\"" + index + "\" title=\"移到顶部\" aria-label=\"将第 " + n + " 条规则移到顶部\"" + (first ? " disabled" : "") + ">⇈</button>"
+      + "<button class=\"icon-btn\" data-up=\"" + index + "\" title=\"上移\" aria-label=\"上移第 " + n + " 条规则\"" + (first ? " disabled" : "") + ">↑</button>"
+      + "<button class=\"icon-btn\" data-down=\"" + index + "\" title=\"下移\" aria-label=\"下移第 " + n + " 条规则\"" + (last ? " disabled" : "") + ">↓</button>"
+      + "<button class=\"icon-btn\" data-bottom=\"" + index + "\" title=\"移到底部\" aria-label=\"将第 " + n + " 条规则移到底部\"" + (last ? " disabled" : "") + ">⇊</button>"
       + "<button class=\"icon-btn\" data-del=\"" + index + "\" title=\"删除\" aria-label=\"删除第 " + n + " 条规则\">×</button>"
       + "</td>";
     body.appendChild(tr);
     applyRuleValidation(tr, index);
   });
+  if (animate) {
+    playRuleRowAnimation(before);
+  }
+  if (options && options.focusKey) {
+    const row = body.querySelector("tr[data-key=\"" + options.focusKey + "\"]");
+    if (row) {
+      const target = row.querySelector("[data-" + options.focusAction + "]");
+      //置顶/置底后对应按钮会禁用，焦点退回到规则值输入框（不能用删除按钮，避免误触）
+      const focusable = target && !target.disabled ? target : row.querySelector(".rule-input");
+      if (focusable) {
+        focusable.focus();
+      }
+    }
+  }
 }
 
 /**
@@ -1697,23 +1815,35 @@ function cronTextToFields(cron) {
   return true;
 }
 
-/** 兼容不支持 <dialog> 的 WebView：与规则说明弹框一致，退化为普通 open 属性 */
-function showScheduleDialog() {
-  const dialog = document.getElementById("geoScheduleDialog");
+/**
+ * 兼容不支持 <dialog> 的 WebView：退化为普通 open 属性，
+ * 并把弹框滚动到视口中央，避免长页面上确认框出现在视口外。
+ */
+function showModalDialog(dialog) {
   if (typeof dialog.showModal === "function") {
     dialog.showModal();
-  } else {
-    dialog.setAttribute("open", "");
+    return;
+  }
+  dialog.setAttribute("open", "");
+  if (typeof dialog.scrollIntoView === "function") {
+    dialog.scrollIntoView({ block: "center" });
   }
 }
 
-function closeScheduleDialog() {
-  const dialog = document.getElementById("geoScheduleDialog");
+function closeModalDialog(dialog) {
   if (typeof dialog.close === "function") {
     dialog.close();
   } else {
     dialog.removeAttribute("open");
   }
+}
+
+function showScheduleDialog() {
+  showModalDialog(document.getElementById("geoScheduleDialog"));
+}
+
+function closeScheduleDialog() {
+  closeModalDialog(document.getElementById("geoScheduleDialog"));
 }
 
 function updateSaveEnabled() {
@@ -2020,29 +2150,114 @@ document.getElementById("ruleRows").addEventListener("change", function (event) 
   }
 });
 document.getElementById("ruleRows").addEventListener("click", function (event) {
-  const target = event.target;
-  if (target.dataset.del !== undefined) {
-    rules.splice(Number(target.dataset.del), 1);
-    renderRules();
-  } else if (target.dataset.up !== undefined) {
-    const index = Number(target.dataset.up);
-    if (index > 0) {
-      const item = rules.splice(index, 1)[0];
-      rules.splice(index - 1, 0, item);
-      renderRules();
-    }
-  } else if (target.dataset.down !== undefined) {
-    const index = Number(target.dataset.down);
-    if (index < rules.length - 1) {
-      const item = rules.splice(index, 1)[0];
-      rules.splice(index + 1, 0, item);
-      renderRules();
-    }
+  const target = event.target.closest(".icon-btn");
+  if (!target || target.disabled) {
+    return;
+  }
+  const action = target.dataset.del !== undefined ? "del"
+    : target.dataset.top !== undefined ? "top"
+    : target.dataset.up !== undefined ? "up"
+    : target.dataset.down !== undefined ? "down"
+    : target.dataset.bottom !== undefined ? "bottom" : null;
+  if (!action) {
+    return;
+  }
+  const index = Number(target.dataset[action]);
+  if (action === "del") {
+    requestDeleteRule(index);
+    return;
+  }
+  if (!rules[index]) {
+    return;
+  }
+  const key = ruleKey(rules[index]);
+  let moved = false;
+  if (action === "top" && index > 0) {
+    rules.unshift(rules.splice(index, 1)[0]);
+    moved = true;
+  } else if (action === "up" && index > 0) {
+    const item = rules.splice(index, 1)[0];
+    rules.splice(index - 1, 0, item);
+    moved = true;
+  } else if (action === "down" && index < rules.length - 1) {
+    const item = rules.splice(index, 1)[0];
+    rules.splice(index + 1, 0, item);
+    moved = true;
+  } else if (action === "bottom" && index < rules.length - 1) {
+    rules.push(rules.splice(index, 1)[0]);
+    moved = true;
+  }
+  if (moved) {
+    renderRules({ animate: true, focusKey: key, focusAction: action });
+    scrollRuleIntoView(key);
   }
 });
 document.getElementById("addRule").addEventListener("click", function () {
   rules.push({ type: "DOMAIN-SUFFIX", value: "", action: "PROXY" });
-  renderRules();
+  renderRules({ animate: true });
+  const inputs = document.querySelectorAll("#ruleRows tr:last-child .rule-input");
+  if (inputs.length) {
+    inputs[inputs.length - 1].focus();
+  }
+});
+
+let pendingRuleDeleteIndex = -1;
+
+function requestDeleteRule(index) {
+  if (!rules[index]) {
+    return;
+  }
+  pendingRuleDeleteIndex = index;
+  const rule = rules[index];
+  document.getElementById("ruleDeleteText").textContent =
+    "第 " + ruleNo(index) + " 条：" + ruleSummary(rule);
+  showModalDialog(document.getElementById("ruleDeleteDialog"));
+}
+
+function focusRuleDeleteButton(index) {
+  const rows = document.querySelectorAll("#ruleRows tr");
+  if (!rows.length) {
+    document.getElementById("addRule").focus();
+    return;
+  }
+  const row = rows[Math.min(Math.max(index, 0), rows.length - 1)];
+  const button = row.querySelector("[data-del]");
+  if (button) {
+    button.focus();
+  }
+}
+
+function cancelDeleteRule() {
+  const index = pendingRuleDeleteIndex;
+  pendingRuleDeleteIndex = -1;
+  closeModalDialog(document.getElementById("ruleDeleteDialog"));
+  focusRuleDeleteButton(index);
+}
+
+function confirmDeleteRule() {
+  const index = pendingRuleDeleteIndex;
+  pendingRuleDeleteIndex = -1;
+  closeModalDialog(document.getElementById("ruleDeleteDialog"));
+  if (index < 0 || index >= rules.length) {
+    return;
+  }
+  rules.splice(index, 1);
+  renderRules({ animate: true });
+  focusRuleDeleteButton(index);
+}
+
+const ruleDeleteDialog = document.getElementById("ruleDeleteDialog");
+document.getElementById("ruleDeleteCancel").addEventListener("click", cancelDeleteRule);
+document.getElementById("ruleDeleteOk").addEventListener("click", confirmDeleteRule);
+ruleDeleteDialog.addEventListener("click", function (event) {
+  if (event.target === ruleDeleteDialog) {
+    cancelDeleteRule();
+  }
+});
+document.getElementById("ruleDeleteClose").addEventListener("click", cancelDeleteRule);
+ruleDeleteDialog.addEventListener("close", function () {
+  //Esc/点击遮罩关闭时清理待删除索引
+  pendingRuleDeleteIndex = -1;
 });
 document.getElementById("saveRules").addEventListener("click", saveRules);
 document.getElementById("importRules").addEventListener("click", function () {
@@ -2349,11 +2564,7 @@ function showHelpEntry(key) {
 }
 
 function closeHelp() {
-  if (typeof helpDialog.close === "function") {
-    helpDialog.close();
-  } else {
-    helpDialog.removeAttribute("open");
-  }
+  closeModalDialog(helpDialog);
 }
 
 helpNavs.forEach(function (nav) {
@@ -2363,11 +2574,7 @@ helpOpen.addEventListener("click", function () {
   document.body.classList.add("modal-open");
   showHelpEntry("format");
   loadGeoCodes();
-  if (typeof helpDialog.showModal === "function") {
-    helpDialog.showModal();
-  } else {
-    helpDialog.setAttribute("open", "");
-  }
+  showModalDialog(helpDialog);
 });
 helpClose.addEventListener("click", closeHelp);
 helpDialog.addEventListener("close", function () {
