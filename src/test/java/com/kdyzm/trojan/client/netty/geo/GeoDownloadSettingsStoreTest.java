@@ -104,6 +104,43 @@ public class GeoDownloadSettingsStoreTest {
     }
 
     @Test
+    public void testCorruptFileDisablesScheduleInsteadOfReenabling() throws Exception {
+        File file = settingsFile();
+        Files.write(file.toPath(), "mode: [unclosed".getBytes(StandardCharsets.UTF_8));
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.initialize();
+        //解析失败时不能被 intervalHours 回退成“每天更新”
+        assertNotNull(store.currentSchedule());
+        assertFalse(store.currentSchedule().isEnabled());
+        assertFalse(store.scheduleOr(24).isEnabled());
+    }
+
+    @Test
+    public void testQuoteScheduleCronKeepsEmptyValueAndComment() {
+        String empty = "scheduleCron:" + System.lineSeparator() + "scheduleEnabled: true";
+        assertEquals(empty, GeoDownloadSettingsStore.quoteScheduleCron(empty));
+
+        assertEquals("scheduleCron: '0 0 3 * * ?' # daily",
+                GeoDownloadSettingsStore.quoteScheduleCron("scheduleCron: 0 0 3 * * ? # daily"));
+        assertEquals("scheduleCron: '* * * * * ?'",
+                GeoDownloadSettingsStore.quoteScheduleCron("scheduleCron: * * * * * ?"));
+    }
+
+    @Test
+    public void testUnquotedCronWithInlineCommentLoads() throws Exception {
+        File file = settingsFile();
+        Files.write(file.toPath(),
+                ("mode: direct" + System.lineSeparator()
+                        + "scheduleEnabled: true" + System.lineSeparator()
+                        + "scheduleCron: 0 0 3 * * ? # daily" + System.lineSeparator())
+                        .getBytes(StandardCharsets.UTF_8));
+        GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(file.toPath());
+        store.initialize();
+        assertNotNull(store.currentSchedule());
+        assertEquals("0 0 3 * * ?", store.currentSchedule().getCron());
+    }
+
+    @Test
     public void testMissingScheduleFallsBackToIntervalHours() throws Exception {
         GeoDownloadSettingsStore store = new GeoDownloadSettingsStore(settingsFile().toPath());
         store.initialize();

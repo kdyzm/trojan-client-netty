@@ -133,16 +133,11 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
                 return;
             }
             if ("/api/geo/schedule".equals(path)) {
+                //不在 worker 线程上额外计算下次运行列表；弹框按需调用预览接口
                 com.kdyzm.trojan.client.netty.geo.GeoUpdateSchedule schedule = geoAdmin.updateSchedule();
-                List<Long> runs;
-                try {
-                    runs = geoAdmin.previewRuns(schedule.getCron(), 5);
-                } catch (RuntimeException e) {
-                    runs = java.util.Collections.emptyList();
-                }
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
                         AdminJsonWriter.geoSchedule(schedule, geoAdmin.lastSuccessMillis(),
-                                geoAdmin.nextRunMillis(), runs, java.util.TimeZone.getDefault().getID()),
+                                geoAdmin.nextRunMillis(), java.util.TimeZone.getDefault().getID()),
                         "application/json; charset=UTF-8");
                 return;
             }
@@ -269,6 +264,12 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
     }
 
     private void handleGeoSchedulePreview(ChannelHandlerContext ctx, FullHttpRequest request) {
+        //预览是计算型接口：要求管理头，阻止跨站页面用简单 GET 反复触发
+        if (!"1".equals(request.headers().get(ADMIN_HEADER))) {
+            respond(ctx, request.protocolVersion(), HttpResponseStatus.FORBIDDEN,
+                    "forbidden: missing admin header", "text/plain");
+            return;
+        }
         QueryStringDecoder query = new QueryStringDecoder(request.uri());
         String cron = first(query.parameters(), "cron");
         String countValue = first(query.parameters(), "count");

@@ -171,6 +171,12 @@ public class AdminHttpHandlerTest {
         return request;
     }
 
+    private FullHttpRequest getAdmin(String uri) {
+        FullHttpRequest request = get(uri);
+        request.headers().set("X-Routing-Admin", "1");
+        return request;
+    }
+
     private FullHttpRequest post(String uri, String body, boolean withAdminHeader) {
         DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
                 HttpMethod.POST, uri,
@@ -331,8 +337,8 @@ public class AdminHttpHandlerTest {
         String json = response.content().toString(CharsetUtil.UTF_8);
         assertTrue(json.contains("\"enabled\":true"));
         assertTrue(json.contains("\"cron\":\"0 0 3 * * ?\""));
-        assertTrue(json.contains("\"nextRuns\":["));
         assertTrue(json.contains("\"timezone\":"));
+        assertFalse("GET 不应在 worker 线程上计算运行列表", json.contains("\"nextRuns\""));
         response.release();
         fixture.executor.destroy();
     }
@@ -353,7 +359,7 @@ public class AdminHttpHandlerTest {
         read.release();
 
         FullHttpResponse preview = request(fixture.handler,
-                get("/api/geo/schedule/preview?cron=" + cron + "&count=3"));
+                getAdmin("/api/geo/schedule/preview?cron=" + cron + "&count=3"));
         assertEquals(HttpResponseStatus.OK, preview.status());
         String times = preview.content().toString(CharsetUtil.UTF_8);
         assertTrue(times.startsWith("["));
@@ -361,9 +367,14 @@ public class AdminHttpHandlerTest {
         preview.release();
 
         FullHttpResponse invalid = request(fixture.handler,
-                get("/api/geo/schedule/preview?cron=" + java.net.URLEncoder.encode("bad cron", "UTF-8")));
+                getAdmin("/api/geo/schedule/preview?cron=" + java.net.URLEncoder.encode("bad cron", "UTF-8")));
         assertEquals(HttpResponseStatus.BAD_REQUEST, invalid.status());
         invalid.release();
+
+        FullHttpResponse noHeader = request(fixture.handler,
+                get("/api/geo/schedule/preview?cron=" + cron));
+        assertEquals(HttpResponseStatus.FORBIDDEN, noHeader.status());
+        noHeader.release();
 
         FullHttpResponse invalidSave = request(fixture.handler,
                 post("/api/geo/schedule", "enabled=1&cron=bad", true));
@@ -378,7 +389,7 @@ public class AdminHttpHandlerTest {
         for (String cron : new String[]{"0 0 3 * L ?", "0 0 3 31 2 ?", "0 0 3 * * ? 1970-1970"}) {
             String encoded = java.net.URLEncoder.encode(cron, "UTF-8");
             FullHttpResponse preview = request(fixture.handler,
-                    get("/api/geo/schedule/preview?cron=" + encoded));
+                    getAdmin("/api/geo/schedule/preview?cron=" + encoded));
             assertEquals("预览应返回 400: " + cron, HttpResponseStatus.BAD_REQUEST, preview.status());
             assertTrue(preview.content().toString(CharsetUtil.UTF_8).length() > 0);
             preview.release();

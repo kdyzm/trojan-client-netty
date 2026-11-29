@@ -19,8 +19,8 @@ import java.util.Map;
 
 /**
  * Geo 下载设置与定时更新的持久化：data/geo-settings.yml，原子写入，启动时加载。
- * 文件不存在或损坏时回落到直连，不阻断启动；schedule 未配置时返回 null，
- * 由调用方按旧配置 geo.update.intervalHours 生成默认值。
+ * 文件不存在时回落为直连并让调用方按 geo.update.intervalHours 生成默认计划；
+ * 文件解析失败时保留上一次成功加载的设置（启动时即默认值），并关闭自动更新，不阻断启动。
  */
 @Slf4j
 @Component
@@ -48,7 +48,7 @@ public class GeoDownloadSettingsStore {
         return settings;
     }
 
-    /** 已保存的定时计划；未配置过时返回 null */
+    /** 已保存的定时计划；未配置过时返回 null（主要供诊断与测试使用） */
     public GeoUpdateSchedule currentSchedule() {
         return schedule;
     }
@@ -80,21 +80,61 @@ public class GeoDownloadSettingsStore {
                     mode == null || mode.isEmpty() ? "direct" : mode), url, username, password);
             schedule = readSchedule(values);
         } catch (Exception e) {
-            //解析失败时保持上一次成功加载的配置，避免把代理设置误重置为直连后又被页面保存落盘
-            log.warn("读取 geo-settings.yml 失败，沿用上次成功加载的配置: {}", e.getMessage());
+            //解析失败时保持上一次成功加载的配置，避免把代理设置误重置为直连后又被页面保存落盘；
+            //同时关闭自动更新，不能因为文件损坏而回落到 intervalHours 把用户已禁用的计划重新打开
+            log.warn("读取 geo-settings.yml 失败，沿用上次成功加载的配置并关闭自动更新: {}", e.getMessage());
+            if (schedule == null) {
+                schedule = new GeoUpdateSchedule(false, GeoUpdateSchedule.DEFAULT_CRON);
+            }
         }
     }
 
+    private static final java.util.regex.Pattern SCHEDULE_CRON_LINE =
+            java.util.regex.Pattern.compile("^([ \\t]*scheduleCron:[ \\t]*)(.*)$");
+
     /**
      * 手写 YAML 时未加引号的 cron（如 scheduleCron: * * * * * ?）会被当作别名/注释导致整份文件解析失败。
-     * 解析前把该字段值统一包成单引号，兼容手工编辑。
+     * 解析前把该字段值统一包成单引号，兼容手工编辑；空值和行尾注释保持原样。
      */
     static String quoteScheduleCron(String text) {
         if (text == null) {
             return "";
         }
-        return text.replaceAll("(?m)^(\\s*scheduleCron:\\s*)([^\\s'\"].*)$",
-                "$1'$2'");
+        String[] lines = text.split("\n", -1);
+        StringBuilder sb = new StringBuilder(text.length() + 16);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                sb.append('\n');
+            }
+            String line = lines[i];
+            //CRLF 文件先去掉行尾 \r，否则正则里的 . 不匹配 \r 导致整行跳过
+            boolean carriageReturn = line.endsWith("\r");
+            String content = carriageReturn ? line.substring(0, line.length() - 1) : line;
+            java.util.regex.Matcher matcher = SCHEDULE_CRON_LINE.matcher(content);
+            if (!matcher.matches()) {
+                sb.append(line);
+                continue;
+            }
+            String prefix = matcher.group(1);
+            String rest = matcher.group(2);
+            String suffix = "";
+            int comment = rest.indexOf(" #");
+            if (comment >= 0) {
+                suffix = rest.substring(comment);
+                rest = rest.substring(0, comment);
+            }
+            String value = rest.trim();
+            boolean quoted = value.startsWith("'") || value.startsWith("\"");
+            if (value.isEmpty() || quoted) {
+                sb.append(line);
+            } else {
+                sb.append(prefix).append("'")
+                        .append(value.replace("'", "''"))
+                        .append("'").append(suffix)
+                        .append(carriageReturn ? "\r" : "");
+            }
+        }
+        return sb.toString();
     }
 
     private GeoUpdateSchedule readSchedule(Map<String, Object> values) {

@@ -51,6 +51,13 @@ public class GeoUpdateScheduleTest {
     }
 
     @Test
+    public void testDisabledScheduleAllowsExpiredCron() {
+        //已过期的计划必须允许关闭/保留禁用，否则用户无法停用过一个期的年份计划
+        assertFalse(new GeoUpdateSchedule(false, "0 0 3 * * ? 2020").isEnabled());
+        assertFalse(new GeoUpdateSchedule(false, "0 0 3 31 2 ?").isEnabled());
+    }
+
+    @Test
     public void testFromIntervalHoursMapping() {
         assertFalse(GeoUpdateSchedule.fromIntervalHours(0).isEnabled());
         assertEquals("0 0 0/6 * * ?", GeoUpdateSchedule.fromIntervalHours(6).getCron());
@@ -59,6 +66,8 @@ public class GeoUpdateScheduleTest {
         assertEquals(GeoUpdateSchedule.DEFAULT_CRON, GeoUpdateSchedule.fromIntervalHours(47).getCron());
         assertEquals("0 0 3 1/2 * ?", GeoUpdateSchedule.fromIntervalHours(48).getCron());
         assertEquals("0 0 3 1/7 * ?", GeoUpdateSchedule.fromIntervalHours(168).getCron());
+        //超过 31 天的步长退化为每月，不能让超大 intervalHours 生成非法 cron 拖垮启动
+        assertEquals("0 0 3 1 * ?", GeoUpdateSchedule.fromIntervalHours(768).getCron());
     }
 
     private void assertRejected(String cron) {

@@ -86,6 +86,36 @@
   }
   .actions { display: flex; gap: 8px; align-items: center; }
   .hint { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+  .toolbar-right {
+    display: flex; align-items: center; gap: 18px;
+    margin-left: auto; flex-wrap: wrap;
+  }
+  .schedule-entry {
+    appearance: none; border: 0; background: transparent; padding: 4px 0;
+    display: flex; align-items: center; gap: 8px;
+    color: var(--ink); font-family: var(--sans); font-size: 12px;
+    cursor: pointer;
+  }
+  .schedule-entry:hover .schedule-entry-label { color: var(--accent); }
+  .schedule-entry:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 3px;
+  }
+  .schedule-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted); flex: 0 0 auto;
+  }
+  .schedule-dot.on { background: var(--olive); }
+  .schedule-dot.off { background: transparent; border: 1px solid var(--muted); }
+  .schedule-entry-cron {
+    font-family: var(--mono); font-size: 10px; color: var(--muted);
+  }
+  .schedule-entry-link {
+    font-size: 11px; color: var(--accent);
+    border-bottom: 1px solid var(--accent); padding-bottom: 1px;
+  }
+  .schedule-entry:hover .schedule-entry-link {
+    color: var(--ink); border-color: var(--ink);
+  }
 
   .btn {
     appearance: none; border: 1px solid var(--ink); background: transparent;
@@ -483,6 +513,7 @@
     .toolbar, .settings-actions { align-items: flex-start; flex-direction: column; }
     .actions { width: 100%; }
     .btn { flex: 1; text-align: center; }
+    .toolbar-right { width: 100%; margin-left: 0; justify-content: flex-start; }
     .batch-foot { flex-direction: column; align-items: flex-start; }
     .rule-table { min-width: 720px; }
     .geo-fields { grid-template-columns: 1fr; }
@@ -629,9 +660,18 @@
 
   <section id="tab-geo" class="panel" style="display:none" role="tabpanel">
     <div class="toolbar">
-      <button class="btn primary" id="updateGeo">检查并更新</button>
-      <button class="btn" id="geoScheduleOpen" aria-haspopup="dialog">自动更新 <span class="hint" id="geoScheduleBadge">…</span></button>
-      <span id="geoState" class="hint"></span>
+      <div class="actions">
+        <button class="btn primary" id="updateGeo">检查并更新</button>
+      </div>
+      <div class="toolbar-right">
+        <button class="schedule-entry" id="geoScheduleOpen" aria-haspopup="dialog" aria-label="自动更新设置">
+          <span class="schedule-dot" id="geoScheduleDot" aria-hidden="true"></span>
+          <span class="schedule-entry-label">自动更新</span>
+          <span class="schedule-entry-cron" id="geoScheduleBadge">…</span>
+          <span class="schedule-entry-link">设置</span>
+        </button>
+        <span id="geoState" class="hint"></span>
+      </div>
     </div>
     <section class="geo-download" aria-labelledby="geoDownloadTitle">
       <div class="geo-download-head">
@@ -1516,7 +1556,8 @@ function readCronPanelValue(key, panel) {
         .sort(function (a, b) { return a - b; });
       const total = panel.querySelectorAll("[data-cron-item]").length;
       if (items.length === 0) {
-        return key === "day" || key === "week" ? "?" : "*";
+        //UI 会阻止清空，这里兜底保持当前字段值，不再退化成 * 或 ?
+        return cronFields[CRON_KEYS.indexOf(key)];
       }
       if (items.length === total) {
         return "*";
@@ -1571,12 +1612,16 @@ function bindCronPanel(panel, tab) {
       }
       onCronPanelChanged(tab.key, panel);
     } else if (target.matches && target.matches("[data-cron-item]")) {
-      target.closest("label").classList.toggle("on", target.checked);
       //直接点复选框时自动切到“指定”，否则用户看到的勾选不会反映到表达式
       const listRadio = panel.querySelector('input[type="radio"][value="list"]');
       if (listRadio) {
         listRadio.checked = true;
       }
+      //“指定”至少保留一个值，避免空列表被当成 *（秒字段会变成每秒）
+      if (!target.checked && panel.querySelectorAll("[data-cron-item]:checked").length === 0) {
+        target.checked = true;
+      }
+      target.closest("label").classList.toggle("on", target.checked);
       onCronPanelChanged(tab.key, panel);
     }
   });
@@ -1650,8 +1695,29 @@ function cronTextToFields(cron) {
   return true;
 }
 
+/** 兼容不支持 <dialog> 的 WebView：与规则说明弹框一致，退化为普通 open 属性 */
+function showScheduleDialog() {
+  const dialog = document.getElementById("geoScheduleDialog");
+  if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeScheduleDialog() {
+  const dialog = document.getElementById("geoScheduleDialog");
+  if (typeof dialog.close === "function") {
+    dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+  }
+}
+
 function updateSaveEnabled() {
-  document.getElementById("geoScheduleSave").disabled = !(cronValid && geoDialogLoaded);
+  const enabled = document.getElementById("geoScheduleEnabled").checked;
+  //关闭自动更新时允许保存过期/无未来触发的表达式，否则用户无法停用一个已过期的计划
+  document.getElementById("geoScheduleSave").disabled = !geoDialogLoaded || (enabled && !cronValid);
 }
 
 function setCronValidity(valid, message) {
@@ -1679,7 +1745,8 @@ async function cronPreview(cron) {
     return;
   }
   try {
-    const response = await fetch("/api/geo/schedule/preview?count=5&cron=" + encodeURIComponent(cron));
+    const response = await fetch("/api/geo/schedule/preview?count=5&cron=" + encodeURIComponent(cron),
+      { headers: { "X-Routing-Admin": "1" }, cache: "no-store" });
     if (requestId !== cronPreviewRequestId) {
       return;
     }
@@ -1711,6 +1778,7 @@ async function cronPreview(cron) {
 
 async function loadGeoSchedule() {
   const badge = document.getElementById("geoScheduleBadge");
+  const dot = document.getElementById("geoScheduleDot");
   try {
     const response = await fetch("/api/geo/schedule");
     if (!response.ok) {
@@ -1719,9 +1787,11 @@ async function loadGeoSchedule() {
     const data = await response.json();
     geoScheduleCache = data;
     geoScheduleTimezone = data.timezone || "";
-    badge.textContent = data.enabled ? "· " + data.cron : "· 已关闭";
+    badge.textContent = data.enabled ? data.cron : "已关闭";
+    dot.className = "schedule-dot " + (data.enabled ? "on" : "off");
   } catch (error) {
-    badge.textContent = "· 未知";
+    badge.textContent = "未知";
+    dot.className = "schedule-dot";
   }
 }
 
@@ -1759,7 +1829,7 @@ async function openGeoScheduleDialog() {
     document.getElementById("geoCronInput").value = cronExpression();
   }
   if (!dialog.open) {
-    dialog.showModal();
+    showScheduleDialog();
   }
   try {
     const response = await fetch("/api/geo/schedule");
@@ -1792,17 +1862,17 @@ async function openGeoScheduleDialog() {
 async function saveGeoSchedule() {
   const state = document.getElementById("geoScheduleState");
   const cron = document.getElementById("geoCronInput").value.trim();
+  const enabled = document.getElementById("geoScheduleEnabled").checked;
   if (!geoDialogLoaded) {
     state.textContent = "下载设置尚未加载完成，请关闭后重试";
     state.style.color = "var(--accent)";
     return;
   }
-  if (!cronValid) {
-    state.textContent = "Cron 表达式无效，无法保存";
+  if (enabled && !cronValid) {
+    state.textContent = "Cron 表达式无效，无法启用";
     state.style.color = "var(--accent)";
     return;
   }
-  const enabled = document.getElementById("geoScheduleEnabled").checked;
   const body = "enabled=" + (enabled ? "1" : "0") + "&cron=" + encodeURIComponent(cron);
   try {
     const response = await fetch("/api/geo/schedule", {
@@ -1816,7 +1886,7 @@ async function saveGeoSchedule() {
       state.style.color = "var(--accent)";
       return;
     }
-    document.getElementById("geoScheduleDialog").close();
+    closeScheduleDialog();
     await loadGeoSchedule();
   } catch (error) {
     state.textContent = "保存失败：" + (error && error.message ? error.message : error);
@@ -1860,24 +1930,73 @@ async function updateGeo() {
   hideBanner();
   await loadStatus();
 }
+const CONFIG_TABS = ["rules", "settings", "geo"];
+
+function hashTab() {
+  const name = (location.hash || "").replace(/^#/, "");
+  return CONFIG_TABS.indexOf(name) >= 0 ? name : null;
+}
+
+/** 激活页签；name 非法时回落到规则页 */
+function activateConfigTab(name) {
+  if (CONFIG_TABS.indexOf(name) < 0) {
+    name = "rules";
+  }
+  document.querySelectorAll(".tabs button").forEach(function (button) {
+    const active = button.dataset.tab === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  CONFIG_TABS.forEach(function (tab) {
+    document.getElementById("tab-" + tab).style.display = tab === name ? "block" : "none";
+  });
+  if (name === "geo") {
+    loadGeoDownloadSettings();
+    loadGeoHistory();
+    loadGeoSchedule();
+  }
+}
+
 document.querySelectorAll(".tabs button").forEach(function (button) {
   button.addEventListener("click", function () {
-    document.querySelectorAll(".tabs button").forEach(function (b) {
-      b.classList.remove("active");
-      b.setAttribute("aria-selected", "false");
-    });
-    button.classList.add("active");
-    button.setAttribute("aria-selected", "true");
-    ["rules", "settings", "geo"].forEach(function (tab) {
-      document.getElementById("tab-" + tab).style.display = tab === button.dataset.tab ? "block" : "none";
-    });
-    if (button.dataset.tab === "geo") {
-      loadGeoDownloadSettings();
-      loadGeoHistory();
-      loadGeoSchedule();
+    const name = button.dataset.tab;
+    if (location.hash === "#" + name) {
+      //点击当前页签不会触发 hashchange，直接重绘一次
+      activateConfigTab(name);
+    } else {
+      location.hash = name;
     }
   });
 });
+
+window.addEventListener("hashchange", function () {
+  const requested = hashTab();
+  if (!requested) {
+    try {
+      history.replaceState(null, "", "#rules");
+    } catch (error) {
+      //忽略不支持 replaceState 的场景
+    }
+    activateConfigTab("rules");
+    return;
+  }
+  activateConfigTab(requested);
+});
+
+//首屏按地址激活；没有合法 hash 时归一化为 #rules，刷新和书签都会落在正确页签
+(function initConfigTab() {
+  const requested = hashTab();
+  if (requested) {
+    activateConfigTab(requested);
+    return;
+  }
+  try {
+    history.replaceState(null, "", "#rules");
+  } catch (error) {
+    //file:// 等场景 replaceState 可能不可用，忽略即可
+  }
+  activateConfigTab("rules");
+})();
 document.getElementById("ruleRows").addEventListener("input", function (event) {
   const target = event.target;
   if (!target.classList || !target.classList.contains("rule-input") || target.dataset.f !== "value") {
@@ -1945,13 +2064,10 @@ document.getElementById("updateGeo").addEventListener("click", updateGeo);
 
 const geoScheduleDialog = document.getElementById("geoScheduleDialog");
 document.getElementById("geoScheduleOpen").addEventListener("click", openGeoScheduleDialog);
-document.getElementById("geoScheduleClose").addEventListener("click", function () {
-  geoScheduleDialog.close();
-});
-document.getElementById("geoScheduleCancel").addEventListener("click", function () {
-  geoScheduleDialog.close();
-});
+document.getElementById("geoScheduleClose").addEventListener("click", closeScheduleDialog);
+document.getElementById("geoScheduleCancel").addEventListener("click", closeScheduleDialog);
 document.getElementById("geoScheduleSave").addEventListener("click", saveGeoSchedule);
+document.getElementById("geoScheduleEnabled").addEventListener("change", updateSaveEnabled);
 document.getElementById("geoCronInput").addEventListener("input", function () {
   requestCronPreview(false);
 });
@@ -1962,7 +2078,7 @@ document.getElementById("geoCronInput").addEventListener("blur", function () {
 });
 geoScheduleDialog.addEventListener("click", function (event) {
   if (event.target === geoScheduleDialog) {
-    geoScheduleDialog.close();
+    closeScheduleDialog();
   }
 });
 geoScheduleDialog.addEventListener("close", function () {

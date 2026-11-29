@@ -87,9 +87,16 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
      */
     public void initialize() {
         loadMeta();
+        lastSuccessMillis = lastSuccessFromMeta();
         GeoData initial = loadFromDisk();
         registry.rebuildGeo(initial);
-        schedule = settingsStore.scheduleOr(properties.getGeoUpdateIntervalHours());
+        try {
+            schedule = settingsStore.scheduleOr(properties.getGeoUpdateIntervalHours());
+        } catch (RuntimeException e) {
+            //配置里的 intervalHours 或文件内容异常时不能拖垮启动，退回关闭自动更新
+            log.warn("初始化定时更新配置失败，已关闭自动更新: {}", e.getMessage());
+            schedule = new GeoUpdateSchedule(false, GeoUpdateSchedule.DEFAULT_CRON);
+        }
     }
 
     /**
@@ -340,7 +347,7 @@ public class GeoManager implements GeoAdmin, AutoCloseable {
         missingIps.removeAll(current.getGeoData().ipCodes());
         Set<String> missingSites = new LinkedHashSet<>(current.referencedGeoSiteCodes());
         missingSites.removeAll(current.getGeoData().siteCodes());
-        return new GeoStatus(updating.get(), lastError, lastSuccessMillis,
+        return new GeoStatus(updating.get(), lastError, lastSuccessMillis(),
                 fileStatus(properties.getGeoipPath(), dataPaths.geoipFile(), properties.getGeoipUrl()),
                 fileStatus(properties.getGeositePath(), dataPaths.geositeFile(), properties.getGeositeUrl()),
                 Collections.unmodifiableSet(missingIps), Collections.unmodifiableSet(missingSites));

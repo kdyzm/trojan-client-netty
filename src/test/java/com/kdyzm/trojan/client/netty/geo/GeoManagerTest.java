@@ -243,6 +243,12 @@ public class GeoManagerTest {
             } catch (IllegalArgumentException expected) {
                 // expected
             }
+
+            //已过期的计划允许以禁用状态保存，否则用户无法停用一个过期计划
+            manager.saveUpdateSchedule(false, "0 0 3 * * ? 2020");
+            assertFalse(manager.updateSchedule().isEnabled());
+            assertEquals("0 0 3 * * ? 2020", manager.updateSchedule().getCron());
+            assertEquals(0L, manager.nextRunMillis());
         } finally {
             manager.close();
             executor.destroy();

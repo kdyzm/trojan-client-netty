@@ -72,13 +72,12 @@ public final class AdminJsonWriter {
     }
 
     public static String geoSchedule(GeoUpdateSchedule schedule, long lastSuccessMillis,
-                                     long nextRunMillis, List<Long> nextRuns, String timezone) {
+                                     long nextRunMillis, String timezone) {
         return MiniJsonWriter.object(
                 MiniJsonWriter.field("enabled", schedule.isEnabled()),
                 MiniJsonWriter.field("cron", schedule.getCron()),
                 MiniJsonWriter.field("lastSuccessMillis", lastSuccessMillis),
                 MiniJsonWriter.field("nextRunMillis", nextRunMillis),
-                MiniJsonWriter.fieldRaw("nextRuns", times(nextRuns)),
                 MiniJsonWriter.field("timezone", timezone));
     }
 

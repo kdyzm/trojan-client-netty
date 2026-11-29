@@ -29,8 +29,8 @@ public final class GeoUpdateSchedule {
                     "Cron 表达式必须包含 6 或 7 个字段（秒 分 时 日 月 周 [年]）");
         }
         CronExpression expression = parse(normalized);
-        Date next = nextValidTime(expression);
-        if (next == null) {
+        //只有启用时才要求存在未来触发时间；已过期的计划必须允许用户关闭或保留禁用状态
+        if (enabled && nextValidTime(expression) == null) {
             throw new IllegalArgumentException("Cron 表达式没有有效的运行时间");
         }
         this.enabled = enabled;
@@ -52,6 +52,10 @@ public final class GeoUpdateSchedule {
         int days = hours / 24;
         if (days <= 1) {
             return new GeoUpdateSchedule(true, DEFAULT_CRON);
+        }
+        if (days > 31) {
+            //日字段步长上限 31，更大的间隔退化为每月 1 日
+            return new GeoUpdateSchedule(true, "0 0 3 1 * ?");
         }
         //按天步长：Quartz 的日字段步长在每个月归零，跨月时最后一段间隔会短一些
         return new GeoUpdateSchedule(true, "0 0 3 1/" + days + " * ?");
