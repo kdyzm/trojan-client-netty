@@ -18,7 +18,8 @@
     --mono: Consolas, "SFMono-Regular", "JetBrains Mono", "Liberation Mono", monospace;
   }
   * { box-sizing: border-box; }
-  html { background: var(--paper); }
+  html { background: var(--paper); scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
   body {
     margin: 0; background: var(--paper); color: var(--ink);
     font-family: var(--sans); font-size: 14px; line-height: 1.5;
@@ -203,8 +204,8 @@
       </div>
       <div class="jvm-head-right">
         <div class="jvm-windows" id="jvmWindowButtons" role="group" aria-label="JVM 时间窗">
-          <button type="button" data-window="5m" aria-pressed="false">5m</button>
-          <button type="button" data-window="15m" aria-pressed="true">15m</button>
+          <button type="button" data-window="5m" aria-pressed="true">5m</button>
+          <button type="button" data-window="15m" aria-pressed="false">15m</button>
           <button type="button" data-window="30m" aria-pressed="false">30m</button>
           <button type="button" data-window="1h" aria-pressed="false">1h</button>
         </div>
@@ -470,7 +471,7 @@ function fmtOrDash(value, formatter) { return value < 0 ? "—" : formatter(valu
 
 let jvmSummaryTimer = null;
 let jvmSeriesTimer = null;
-let jvmWindow = "15m";
+let jvmWindow = "5m";
 let jvmCollapsed = false;
 let lastJvmSeries = null;
 let jvmResizeTimer = null;
