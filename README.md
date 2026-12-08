@@ -287,3 +287,12 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 
 > Geo 下载设置里的代理密码以明文保存在 `data/geo-settings.yml`，请像 `config.yml` 一样保护数据目录，不要提交到版本库或分享给他人。
 
+## 五、JVM 监控
+
+连接监视页（`http://127.0.0.1:10810/`）顶部新增 JVM 监控区：
+
+- 每 5 秒采样一次，保留最近 1 小时的原始样本；页面提供 5m / 15m / 30m / 1h 时间窗。
+- 启动至今汇总包括：运行时长、进程/系统 CPU、堆使用与峰值、线程数与峰值、GC 累计次数与耗时、类加载情况。
+- 明细包括内存池（Eden/Survivor/Old/Metaspace 等）、JVM direct/mapped 缓冲区、Netty 缓冲区和操作系统指标（负载、物理内存、swap、文件描述符）。
+- 数据仅在内存中，JVM 重启后重新统计；不支持的平台指标显示为「—」。
+- 只读接口：`GET /api/jvm/summary`、`GET /api/jvm/series?window=5m|15m|30m|1h`。

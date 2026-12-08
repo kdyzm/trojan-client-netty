@@ -1,6 +1,8 @@
 package com.kdyzm.trojan.client.netty.web;
 
 import com.kdyzm.trojan.client.netty.geo.GeoAdmin;
+import com.kdyzm.trojan.client.netty.monitor.JvmJsonWriter;
+import com.kdyzm.trojan.client.netty.monitor.JvmMetricsCollector;
 import com.kdyzm.trojan.client.netty.monitor.MonitorJsonWriter;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
@@ -44,14 +46,16 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             .getBytes(StandardCharsets.UTF_8);
 
     private final TrafficMonitor monitor;
+    private final JvmMetricsCollector jvmMetrics;
     private final RulesStore rulesStore;
     private final GeoAdmin geoAdmin;
     private final ConfigExecutor configExecutor;
     private final RoutingRegistry registry;
 
-    public AdminHttpHandler(TrafficMonitor monitor, RulesStore rulesStore, GeoAdmin geoAdmin,
-                            ConfigExecutor configExecutor, RoutingRegistry registry) {
+    public AdminHttpHandler(TrafficMonitor monitor, JvmMetricsCollector jvmMetrics, RulesStore rulesStore,
+                            GeoAdmin geoAdmin, ConfigExecutor configExecutor, RoutingRegistry registry) {
         this.monitor = monitor;
+        this.jvmMetrics = jvmMetrics;
         this.rulesStore = rulesStore;
         this.geoAdmin = geoAdmin;
         this.configExecutor = configExecutor;
@@ -87,6 +91,20 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             if ("/api/connections".equals(path)) {
                 String json = MonitorJsonWriter.writeConnections(monitor.snapshot());
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.OK, json, "application/json; charset=UTF-8");
+                return;
+            }
+            if ("/api/jvm/summary".equals(path)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        JvmJsonWriter.summary(jvmMetrics.summary(), java.util.TimeZone.getDefault().getID()),
+                        "application/json; charset=UTF-8");
+                return;
+            }
+            if ("/api/jvm/series".equals(path)) {
+                QueryStringDecoder query = new QueryStringDecoder(request.uri());
+                String window = first(query.parameters(), "window");
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        JvmJsonWriter.series(jvmMetrics.series(window)),
+                        "application/json; charset=UTF-8");
                 return;
             }
             if ("/api/rules".equals(path)) {

@@ -1,6 +1,7 @@
 package com.kdyzm.trojan.client.netty.server;
 
 import com.kdyzm.trojan.client.netty.geo.GeoManager;
+import com.kdyzm.trojan.client.netty.monitor.JvmMetricsCollector;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.ConfigUtil;
@@ -44,6 +45,8 @@ public class NettyServer implements DisposableBean {
 
     private final TrafficMonitor trafficMonitor;
 
+    private final JvmMetricsCollector jvmMetrics;
+
     private final RuleEngine ruleEngine;
 
     private final RulesStore rulesStore;
@@ -66,13 +69,14 @@ public class NettyServer implements DisposableBean {
     private final List<Channel> serverChannels = new ArrayList<>();
 
     public NettyServer(ConfigProperties configProperties, ConfigUtil configUtil,
-                       TrafficMonitor trafficMonitor, RuleEngine ruleEngine,
-                       RulesStore rulesStore, GeoManager geoManager,
+                       TrafficMonitor trafficMonitor, JvmMetricsCollector jvmMetrics,
+                       RuleEngine ruleEngine, RulesStore rulesStore, GeoManager geoManager,
                        RulesWatcher rulesWatcher, ConfigExecutor configExecutor,
                        RoutingRegistry routingRegistry) {
         this.configProperties = configProperties;
         this.configUtil = configUtil;
         this.trafficMonitor = trafficMonitor;
+        this.jvmMetrics = jvmMetrics;
         this.ruleEngine = ruleEngine;
         this.rulesStore = rulesStore;
         this.geoManager = geoManager;
@@ -127,7 +131,7 @@ public class NettyServer implements DisposableBean {
             return;
         }
         try {
-            AdminHttpHandler adminHandler = new AdminHttpHandler(trafficMonitor, rulesStore,
+            AdminHttpHandler adminHandler = new AdminHttpHandler(trafficMonitor, jvmMetrics, rulesStore,
                     geoManager, configExecutor, routingRegistry);
             ServerBootstrap monitorBootstrap = new ServerBootstrap();
             monitorBootstrap.group(bossGroup, workerGroup)

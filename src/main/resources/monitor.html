@@ -119,6 +119,38 @@
     .summary > div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
     .summary b { font-size: 29px; }
   }
+  .jvm { margin: 0 0 26px; }
+  .jvm-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .jvm-head h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 2px 0 0; }
+  .jvm-windows { display: flex; gap: 0; border: 1px solid var(--ink); }
+  .jvm-windows button {
+    appearance: none; border: 0; border-right: 1px solid var(--rule);
+    background: transparent; color: var(--muted); font-family: var(--mono);
+    font-size: 11px; padding: 6px 12px; cursor: pointer;
+  }
+  .jvm-windows button:last-child { border-right: 0; }
+  .jvm-windows button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .jvm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--ink); border: 1px solid var(--ink); margin-bottom: 12px; }
+  .jvm-tiles > div { background: var(--paper); padding: 10px 12px; min-width: 0; }
+  .jvm-tiles b { display: block; font-family: var(--serif); font-size: 22px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .jvm-tiles span { display: block; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .jvm-tiles em { display: block; margin-top: 2px; font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--olive); }
+  .jvm-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .jvm-chart { border: 1px solid var(--rule); padding: 7px 9px 5px; min-width: 0; }
+  .jvm-chart-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .jvm-chart svg { width: 100%; height: 72px; display: block; }
+  .jvm-chart-stats { font-size: 10px; color: var(--muted); margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+  .jvm-note { font-size: 11px; color: var(--muted); margin: 6px 0 0; min-height: 16px; }
+  .jvm-details { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
+  .jvm-details h3 { font-family: var(--serif); font-weight: 400; font-size: 16px; margin: 0 0 6px; }
+  .jvm-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .jvm-table th { text-align: left; font-weight: 400; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--ink); padding: 4px 5px; white-space: normal; }
+  .jvm-table td { border-bottom: 1px solid var(--rule-soft); padding: 4px 5px; font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; white-space: normal; }
+  @media (max-width: 900px) {
+    .jvm-tiles { grid-template-columns: 1fr 1fr; }
+    .jvm-charts { grid-template-columns: 1fr; }
+    .jvm-details { grid-template-columns: 1fr; }
+  }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
@@ -144,6 +176,68 @@
     <div><b id="sumUp">0 B/s</b><span>总上行</span></div>
     <div><b id="sumDown">0 B/s</b><span>总下行</span></div>
     <div><b id="sumLongest">—</b><span>最长连接</span></div>
+  </section>
+
+  <section class="jvm" aria-label="JVM 监控">
+    <div class="jvm-head">
+      <div>
+        <div class="kicker">Jvm / runtime</div>
+        <h2>JVM</h2>
+      </div>
+      <div class="jvm-windows" id="jvmWindowButtons" role="group" aria-label="JVM 时间窗">
+        <button type="button" data-window="5m" aria-pressed="false">5m</button>
+        <button type="button" data-window="15m" aria-pressed="true">15m</button>
+        <button type="button" data-window="30m" aria-pressed="false">30m</button>
+        <button type="button" data-window="1h" aria-pressed="false">1h</button>
+      </div>
+    </div>
+
+    <div class="jvm-tiles">
+      <div><b id="jvmCpu">—</b><span>进程 CPU</span><em id="jvmCpuPeak">峰值 —</em></div>
+      <div><b id="jvmHeap">—</b><span>堆使用</span><em id="jvmHeapPeak">峰值 —</em></div>
+      <div><b id="jvmThreads">—</b><span>线程</span><em id="jvmThreadsPeak">峰值 —</em></div>
+      <div><b id="jvmUptime">—</b><span>运行时长</span><em id="jvmGc">GC —</em></div>
+    </div>
+
+    <div class="jvm-charts">
+      <div class="jvm-chart">
+        <div class="jvm-chart-head"><span>堆使用</span><span id="jvmHeapLatest">—</span></div>
+        <svg id="jvmHeapChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="堆使用趋势"></svg>
+        <p class="jvm-chart-stats" id="jvmHeapStats">—</p>
+      </div>
+      <div class="jvm-chart">
+        <div class="jvm-chart-head"><span>CPU</span><span id="jvmCpuLatest">—</span></div>
+        <svg id="jvmCpuChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="CPU 趋势"></svg>
+        <p class="jvm-chart-stats" id="jvmCpuStats">—</p>
+      </div>
+      <div class="jvm-chart">
+        <div class="jvm-chart-head"><span>线程</span><span id="jvmThreadsLatest">—</span></div>
+        <svg id="jvmThreadsChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="线程趋势"></svg>
+        <p class="jvm-chart-stats" id="jvmThreadsStats">—</p>
+      </div>
+      <div class="jvm-chart">
+        <div class="jvm-chart-head"><span>GC 暂停</span><span id="jvmGcPauseLatest">—</span></div>
+        <svg id="jvmGcChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="GC 暂停趋势"></svg>
+      </div>
+    </div>
+    <p class="jvm-note" id="jvmSeriesState"></p>
+
+    <div class="jvm-details">
+      <div>
+        <h3>内存池</h3>
+        <table class="jvm-table">
+          <thead><tr><th>名称</th><th>used</th><th>committed</th><th>max</th></tr></thead>
+          <tbody id="jvmPoolsBody"></tbody>
+        </table>
+      </div>
+      <div>
+        <h3>系统 / 缓冲区</h3>
+        <table class="jvm-table">
+          <thead><tr><th>项目</th><th>值</th></tr></thead>
+          <tbody id="jvmOsBody"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section class="ledger">
@@ -340,6 +434,235 @@ document.querySelectorAll("th.sortable").forEach(function (th) {
   th.addEventListener("click", function () { setSort(th.dataset.key); });
 });
 
+function fmtPct(v) { return v < 0 ? "—" : v.toFixed(1) + "%"; }
+function fmtUptime(ms) {
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return d + "d" + h + "h";
+  if (h > 0) return h + "h" + m + "m";
+  return m + "m" + (s % 60) + "s";
+}
+function fmtOrDash(value, formatter) { return value < 0 ? "—" : formatter(value); }
+
+let jvmSummaryTimer = null;
+let jvmSeriesTimer = null;
+let jvmWindow = "15m";
+
+function fillPools(pools) {
+  const body = document.getElementById("jvmPoolsBody");
+  body.innerHTML = "";
+  (pools || []).forEach(function (pool) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(pool.name) + "</td><td>" + fmtOrDash(pool.used, fmtBytes)
+      + "</td><td>" + fmtOrDash(pool.committed, fmtBytes) + "</td><td>"
+      + fmtOrDash(pool.max, fmtBytes) + "</td>";
+    body.appendChild(tr);
+  });
+}
+
+function fillOs(summary) {
+  const rows = [
+    ["系统负载", summary.os.loadAverage < 0 ? "—" : summary.os.loadAverage.toFixed(2)],
+    ["物理内存", fmtOrDash(summary.os.freePhysical, fmtBytes) + " / " + fmtOrDash(summary.os.totalPhysical, fmtBytes)],
+    ["Swap", fmtOrDash(summary.os.freeSwap, fmtBytes) + " / " + fmtOrDash(summary.os.totalSwap, fmtBytes)],
+    ["文件描述符", fmtOrDash(summary.os.openFds, String) + " / " + fmtOrDash(summary.os.maxFds, String)],
+    ["Direct / Mapped", fmtOrDash(summary.buffers.direct, fmtBytes) + " / " + fmtOrDash(summary.buffers.mapped, fmtBytes)],
+    ["Netty direct / heap", fmtOrDash(summary.buffers.nettyDirect, fmtBytes) + " / " + fmtOrDash(summary.buffers.nettyHeap, fmtBytes)]
+  ];
+  const body = document.getElementById("jvmOsBody");
+  body.innerHTML = rows.map(function (row) {
+    return "<tr><td>" + esc(row[0]) + "</td><td>" + esc(row[1]) + "</td></tr>";
+  }).join("");
+}
+
+async function loadJvmSummary() {
+  try {
+    const resp = await fetch("/api/jvm/summary");
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const s = await resp.json();
+    document.getElementById("jvmCpu").textContent = fmtPct(s.cpu.process);
+    document.getElementById("jvmCpuPeak").textContent = "峰值 " + fmtPct(s.cpu.peak);
+    document.getElementById("jvmHeap").textContent = fmtBytes(s.heap.used) + " / " + fmtOrDash(s.heap.max, fmtBytes);
+    document.getElementById("jvmHeapPeak").textContent = "峰值 " + fmtBytes(s.heap.peakUsed);
+    document.getElementById("jvmThreads").textContent = String(s.threads.count);
+    document.getElementById("jvmThreadsPeak").textContent = "峰值 " + s.threads.peak;
+    document.getElementById("jvmUptime").textContent = fmtUptime(s.uptimeMillis);
+    document.getElementById("jvmGc").textContent = "GC " + s.gc.count + " 次 / " + s.gc.timeMillis + " ms";
+    fillPools(s.pools);
+    fillOs(s);
+  } catch (e) {
+    document.getElementById("status").textContent = "JVM 摘要获取失败: " + e.message;
+  }
+}
+
+function chartCoords(values, min, max) {
+  if (!values.length) return [];
+  if (max - min < 1e-9) { max = min + 1; }
+  return values.map(function (value, index) {
+    const x = values.length === 1 ? 50 : (index / (values.length - 1)) * 100;
+    const y = 30 - ((value - min) / (max - min)) * 22;
+    return { x: x, y: y, value: value };
+  });
+}
+
+function appendChartText(svg, x, y, text, anchor) {
+  const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  label.setAttribute("x", String(x));
+  label.setAttribute("y", String(y));
+  label.setAttribute("font-size", "3.2");
+  label.setAttribute("fill", "#6f675a");
+  if (anchor) label.setAttribute("text-anchor", anchor);
+  label.textContent = text;
+  svg.appendChild(label);
+}
+
+function renderChart(svgId, seriesList, formatValue, startMillis, endMillis) {
+  const svg = document.getElementById(svgId);
+  svg.innerHTML = "";
+  const colors = ["#b23a2b", "#4b5d52"];
+  const all = [];
+  seriesList.forEach(function (item) { item.values.forEach(function (v) { all.push(v); }); });
+  if (!all.length) { return; }
+  const min = Math.min.apply(null, all);
+  const max = Math.max.apply(null, all);
+  const fmt = formatValue || function (v) { return String(Math.round(v * 100) / 100); };
+  seriesList.forEach(function (item, index) {
+    if (!item.values.length) return;
+    const coords = chartCoords(item.values, min, max);
+    const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    polyline.setAttribute("points", coords.map(function (p) {
+      return p.x.toFixed(2) + "," + p.y.toFixed(2);
+    }).join(" "));
+    polyline.setAttribute("fill", "none");
+    polyline.setAttribute("stroke", colors[index % colors.length]);
+    polyline.setAttribute("stroke-width", "1.5");
+    polyline.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.appendChild(polyline);
+    coords.forEach(function (p) {
+      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", p.x.toFixed(2));
+      circle.setAttribute("cy", p.y.toFixed(2));
+      circle.setAttribute("r", "0.9");
+      circle.setAttribute("fill", colors[index % colors.length]);
+      const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      title.textContent = String(Math.round(p.value * 100) / 100);
+      circle.appendChild(title);
+      svg.appendChild(circle);
+    });
+  });
+  appendChartText(svg, 1, 6, fmt(max));
+  appendChartText(svg, 1, 34, fmt(min));
+  if (startMillis != null && endMillis != null) {
+    appendChartText(svg, 0, 42, new Date(startMillis).toLocaleTimeString());
+    appendChartText(svg, 100, 42, new Date(endMillis).toLocaleTimeString(), "end");
+  }
+}
+
+function fmtStatsLine(stats, formatter) {
+  if (!stats) return "—";
+  return "min " + formatter(stats.min) + " · avg " + formatter(stats.avg)
+    + " · max " + formatter(stats.max);
+}
+
+function gcPauseRates(points) {
+  const rates = [];
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1];
+    const cur = points[i];
+    const dt = (cur.t - prev.t) / 1000;
+    const delta = cur.gcTimeMillis - prev.gcTimeMillis;
+    rates.push(dt > 0 && delta >= 0 ? delta / dt : 0);
+  }
+  return rates;
+}
+
+function setJvmWindow(name) {
+  jvmWindow = name;
+  document.querySelectorAll("#jvmWindowButtons button").forEach(function (button) {
+    button.setAttribute("aria-pressed", button.dataset.window === name ? "true" : "false");
+  });
+  loadJvmSeries();
+}
+
+document.querySelectorAll("#jvmWindowButtons button").forEach(function (button) {
+  button.addEventListener("click", function () { setJvmWindow(button.dataset.window); });
+});
+
+async function loadJvmSeries() {
+  const state = document.getElementById("jvmSeriesState");
+  try {
+    const resp = await fetch("/api/jvm/series?window=" + encodeURIComponent(jvmWindow));
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const data = await resp.json();
+    const points = data.points || [];
+    const heap = points.map(function (p) { return p.heapUsed; });
+    const committed = points.map(function (p) { return p.heapCommitted; });
+    renderChart("jvmHeapChart", [{ values: heap }, { values: committed }],
+      fmtBytes, data.startMillis, data.endMillis);
+    renderChart("jvmCpuChart", [
+      { values: points.map(function (p) { return p.cpuProcess; }) },
+      { values: points.map(function (p) { return p.cpuSystem; }) }
+    ], fmtPct, data.startMillis, data.endMillis);
+    renderChart("jvmThreadsChart", [{ values: points.map(function (p) { return p.threads; }) }],
+      function (v) { return String(Math.round(v)); }, data.startMillis, data.endMillis);
+    const rates = gcPauseRates(points);
+    renderChart("jvmGcChart", [{ values: rates }],
+      function (v) { return v.toFixed(1) + " ms/s"; }, data.startMillis, data.endMillis);
+
+    const stats = data.stats || {};
+    [
+      ["jvmHeapStats", "heapUsed", fmtBytes],
+      ["jvmCpuStats", "cpuProcess", fmtPct],
+      ["jvmThreadsStats", "threads", function (v) { return String(Math.round(v)); }]
+    ].forEach(function (entry) {
+      document.getElementById(entry[0]).textContent =
+        points.length ? fmtStatsLine(stats[entry[1]], entry[2]) : "—";
+    });
+
+    const last = points.length ? points[points.length - 1] : null;
+    document.getElementById("jvmHeapLatest").textContent = last ? fmtBytes(last.heapUsed) : "—";
+    document.getElementById("jvmCpuLatest").textContent = last ? fmtPct(last.cpuProcess) : "—";
+    document.getElementById("jvmThreadsLatest").textContent = last ? String(last.threads) : "—";
+    document.getElementById("jvmGcPauseLatest").textContent = rates.length
+      ? rates[rates.length - 1].toFixed(1) + " ms/s" : "—";
+    if (!points.length) {
+      state.textContent = "暂无 JVM 采样数据";
+    } else {
+      const from = new Date(data.startMillis).toLocaleTimeString();
+      const to = new Date(data.endMillis).toLocaleTimeString();
+      const range = from + " – " + to;
+      const WINDOW_MILLIS = { "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000 };
+      const windowMillis = WINDOW_MILLIS[data.window] || 900000;
+      if (data.availableMillis < 60000) {
+        state.textContent = range + " · 仅有 " + Math.max(1, Math.round(data.availableMillis / 1000)) + " 秒数据";
+      } else if (data.availableMillis + data.sampleIntervalMillis < windowMillis) {
+        state.textContent = range + " · 仅有 " + Math.round(data.availableMillis / 60000) + " 分钟数据";
+      } else {
+        state.textContent = range;
+      }
+    }
+  } catch (e) {
+    state.textContent = "JVM 趋势获取失败: " + e.message;
+  }
+}
+
+function startJvm() {
+  if (!jvmSummaryTimer) {
+    loadJvmSummary();
+    jvmSummaryTimer = setInterval(loadJvmSummary, 5000);
+  }
+  if (!jvmSeriesTimer) {
+    loadJvmSeries();
+    jvmSeriesTimer = setInterval(loadJvmSeries, 30000);
+  }
+}
+function stopJvm() {
+  if (jvmSummaryTimer) { clearInterval(jvmSummaryTimer); jvmSummaryTimer = null; }
+  if (jvmSeriesTimer) { clearInterval(jvmSeriesTimer); jvmSeriesTimer = null; }
+}
+
 async function poll() {
   try {
     const resp = await fetch("/api/connections");
@@ -354,8 +677,17 @@ async function poll() {
 }
 function start() { if (!intervalHandle) { poll(); intervalHandle = setInterval(poll, 1000); } }
 function stop()  { if (intervalHandle) { clearInterval(intervalHandle); intervalHandle = null; } }
-document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stop();
+    stopJvm();
+  } else {
+    start();
+    startJvm();
+  }
+});
 start();
+startJvm();
 </script>
 </body>
 </html>

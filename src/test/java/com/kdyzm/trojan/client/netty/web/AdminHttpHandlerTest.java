@@ -6,6 +6,7 @@ import com.kdyzm.trojan.client.netty.geo.GeoFileStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoStatus;
 import com.kdyzm.trojan.client.netty.geo.GeoUpdateRecord;
 import com.kdyzm.trojan.client.netty.geo.GeoUpdateSchedule;
+import com.kdyzm.trojan.client.netty.monitor.JvmMetricsCollector;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
@@ -133,6 +134,7 @@ public class AdminHttpHandlerTest {
         private final RoutingRegistry registry = new RoutingRegistry();
         private final RulesStore store;
         private final FakeGeoAdmin geoAdmin;
+        private final JvmMetricsCollector jvmMetrics = new JvmMetricsCollector();
         private final AdminHttpHandler handler;
 
         private Fixture(File root) throws Exception {
@@ -143,7 +145,7 @@ public class AdminHttpHandlerTest {
             TrafficCounter counter = monitor.createCounter("127.0.0.1:9999");
             counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
             geoAdmin = new FakeGeoAdmin();
-            handler = new AdminHttpHandler(monitor, store, geoAdmin, executor, registry);
+            handler = new AdminHttpHandler(monitor, jvmMetrics, store, geoAdmin, executor, registry);
         }
     }
 
@@ -455,6 +457,32 @@ public class AdminHttpHandlerTest {
         request.headers().remove("Host");
         FullHttpResponse response = request(fixture.handler, request);
         assertEquals(HttpResponseStatus.FORBIDDEN, response.status());
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testJvmSummaryApi() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse response = request(fixture.handler, get("/api/jvm/summary"));
+        assertEquals(HttpResponseStatus.OK, response.status());
+        String json = response.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"uptimeMillis\":"));
+        assertTrue(json.contains("\"heap\":{\"used\":"));
+        assertTrue(json.contains("\"timezone\":"));
+        response.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testJvmSeriesApiFallsBackToDefaultWindow() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse response = request(fixture.handler,
+                get("/api/jvm/series?window=bad"));
+        assertEquals(HttpResponseStatus.OK, response.status());
+        String json = response.content().toString(CharsetUtil.UTF_8);
+        assertTrue(json.contains("\"window\":\"15m\""));
+        assertTrue(json.contains("\"points\":"));
         response.release();
         fixture.executor.destroy();
     }

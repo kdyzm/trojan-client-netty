@@ -1,0 +1,120 @@
+package com.kdyzm.trojan.client.netty.monitor;
+
+import org.junit.Test;
+
+import java.util.Collections;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class JvmMetricsCollectorTest {
+
+    private JvmSample sample(long time, long heap, int threads, double cpu) {
+        return JvmSample.builder()
+                .timestampMillis(time)
+                .heapUsed(heap).heapCommitted(heap).heapMax(heap * 2)
+                .nonHeapUsed(1).nonHeapCommitted(2)
+                .processCpu(cpu).systemCpu(cpu)
+                .threadCount(threads).daemonThreadCount(1)
+                .loadedClasses(10).unloadedClasses(0)
+                .gcCount(1).gcTimeMillis(2)
+                .directBufferUsed(3).mappedBufferUsed(4)
+                .nettyDirectUsed(5).nettyHeapUsed(6)
+                .loadAverage(0.1)
+                .freePhysical(7).totalPhysical(8).freeSwap(9).totalSwap(10)
+                .openFds(11).maxFds(12)
+                .pools(Collections.singletonList(new JvmMemoryPool("Eden Space", 1, 2, 3)))
+                .build();
+    }
+
+    @Test
+    public void testSampleOnceReadsJmx() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        JvmSample sample = collector.sampleOnce();
+        assertNotNull(sample);
+        assertTrue(sample.getTimestampMillis() > 0);
+        assertTrue(sample.getThreadCount() > 0);
+        assertNotNull(sample.getPools());
+        assertTrue(sample.getHeapMax() >= -1);
+    }
+
+    @Test
+    public void testRingBufferKeepsLatest720Samples() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        for (int i = 0; i < 725; i++) {
+            collector.addSample(sample(i * 1000L, 100, 10, 1));
+        }
+        assertEquals(720, collector.sampleCount());
+        assertEquals(724000L, collector.latest().getTimestampMillis());
+    }
+
+    @Test
+    public void testPeaksTrackMaximumSinceStart() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        collector.addSample(sample(1000, 100, 10, 5));
+        collector.addSample(sample(2000, 300, 50, 40));
+        collector.addSample(sample(3000, 200, 20, 10));
+        assertEquals(300L, collector.peakHeapUsed());
+        assertEquals(50, collector.peakThreadCount());
+        assertEquals(40.0, collector.peakProcessCpu(), 0.001);
+    }
+
+    @Test
+    public void testStartStopIsIdempotent() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        //重复启动/停止不抛异常即通过
+        collector.start();
+        collector.start();
+        collector.stop();
+        collector.stop();
+    }
+
+    @Test
+    public void testWindowParseAndFallback() {
+        assertEquals(JvmMetricsCollector.Window.M5, JvmMetricsCollector.Window.parse("5m"));
+        assertEquals(JvmMetricsCollector.Window.M15, JvmMetricsCollector.Window.parse("15m"));
+        assertEquals(JvmMetricsCollector.Window.M30, JvmMetricsCollector.Window.parse("30m"));
+        assertEquals(JvmMetricsCollector.Window.H1, JvmMetricsCollector.Window.parse("1h"));
+        assertEquals(JvmMetricsCollector.Window.M15, JvmMetricsCollector.Window.parse("bad"));
+        assertEquals(JvmMetricsCollector.Window.M15, JvmMetricsCollector.Window.parse(null));
+    }
+
+    @Test
+    public void testSeriesFiltersWindowAndDownsamples() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long end = 1_800_000_000_000L;
+        //16 分钟、5 秒一个点，共 192 个；最后一点作为当前时间
+        for (int i = 0; i <= 192; i++) {
+            long t = end - (192L - i) * 5000L;
+            collector.addSample(sample(t, 100 + i, 10, i % 50));
+        }
+        JvmMetricsCollector.Series series = collector.series("15m");
+        assertEquals("15m", series.getWindow());
+        assertEquals(10_000L, series.getStepMillis());
+        assertTrue(series.getPoints().size() >= 89 && series.getPoints().size() <= 91);
+        assertTrue(series.getAvailableMillis() >= 880_000L && series.getAvailableMillis() <= 905_000L);
+        assertTrue(series.getStats().get("heapUsed").getMax() > series.getStats().get("heapUsed").getMin());
+    }
+
+    @Test
+    public void testEmptySeriesHasNoPoints() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        JvmMetricsCollector.Series series = collector.series("5m");
+        assertTrue(series.getPoints().isEmpty());
+        assertEquals(0L, series.getAvailableMillis());
+    }
+
+    @Test
+    public void testSummaryIncludesUptimeAndPeaks() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        collector.addSample(sample(System.currentTimeMillis(), 300, 50, 40));
+        JvmMetricsCollector.Summary summary = collector.summary();
+        assertNotNull(summary.getSample());
+        assertTrue(summary.getUptimeMillis() >= 0);
+        assertEquals(300L, summary.getPeakHeapUsed());
+        assertEquals(50, summary.getPeakThreadCount());
+        assertEquals(40.0, summary.getPeakProcessCpu(), 0.001);
+        assertNotNull(summary.getGcCollectors());
+    }
+}
