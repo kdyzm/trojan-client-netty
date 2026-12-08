@@ -40,13 +40,13 @@ public class JvmMetricsCollectorTest {
     }
 
     @Test
-    public void testRingBufferKeepsLatest720Samples() {
+    public void testRingBufferKeepsLatest3600Samples() {
         JvmMetricsCollector collector = new JvmMetricsCollector();
-        for (int i = 0; i < 725; i++) {
+        for (int i = 0; i < 3605; i++) {
             collector.addSample(sample(i * 1000L, 100, 10, 1));
         }
-        assertEquals(720, collector.sampleCount());
-        assertEquals(724000L, collector.latest().getTimestampMillis());
+        assertEquals(3600, collector.sampleCount());
+        assertEquals(3604000L, collector.latest().getTimestampMillis());
     }
 
     @Test
@@ -84,17 +84,22 @@ public class JvmMetricsCollectorTest {
     public void testSeriesFiltersWindowAndDownsamples() {
         JvmMetricsCollector collector = new JvmMetricsCollector();
         long end = 1_800_000_000_000L;
-        //16 分钟、5 秒一个点，共 192 个；最后一点作为当前时间
-        for (int i = 0; i <= 192; i++) {
-            long t = end - (192L - i) * 5000L;
+        //16 分钟、1 秒一个点，共 961 个；最后一点作为当前时间
+        for (int i = 0; i <= 960; i++) {
+            long t = end - (960L - i) * 1000L;
             collector.addSample(sample(t, 100 + i, 10, i % 50));
         }
         JvmMetricsCollector.Series series = collector.series("15m");
         assertEquals("15m", series.getWindow());
-        assertEquals(10_000L, series.getStepMillis());
-        assertTrue(series.getPoints().size() >= 89 && series.getPoints().size() <= 91);
+        assertEquals(2_000L, series.getStepMillis());
+        assertTrue(series.getPoints().size() >= 449 && series.getPoints().size() <= 452);
         assertTrue(series.getAvailableMillis() >= 880_000L && series.getAvailableMillis() <= 905_000L);
         assertTrue(series.getStats().get("heapUsed").getMax() > series.getStats().get("heapUsed").getMin());
+    }
+
+    @Test
+    public void testSamplingIntervalIsOneSecond() {
+        assertEquals(1000L, JvmMetricsCollector.SAMPLE_INTERVAL_MILLIS);
     }
 
     @Test

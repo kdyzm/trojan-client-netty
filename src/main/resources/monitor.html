@@ -122,6 +122,7 @@
   .jvm { margin: 0 0 26px; }
   .jvm-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
   .jvm-head h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 2px 0 0; }
+  .jvm-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .jvm-windows { display: flex; gap: 0; border: 1px solid var(--ink); }
   .jvm-windows button {
     appearance: none; border: 0; border-right: 1px solid var(--rule);
@@ -130,6 +131,16 @@
   }
   .jvm-windows button:last-child { border-right: 0; }
   .jvm-windows button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .jvm-collapse {
+    appearance: none; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--sans); font-size: 11px;
+    letter-spacing: .08em; padding: 6px 11px; cursor: pointer;
+  }
+  .jvm-collapse:hover { background: var(--ink); color: var(--paper); }
+  .jvm.collapsed .jvm-charts,
+  .jvm.collapsed .jvm-note,
+  .jvm.collapsed .jvm-details { display: none; }
+  .jvm.collapsed .jvm-tiles { margin-bottom: 0; }
   .jvm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--ink); border: 1px solid var(--ink); margin-bottom: 12px; }
   .jvm-tiles > div { background: var(--paper); padding: 10px 12px; min-width: 0; }
   .jvm-tiles b { display: block; font-family: var(--serif); font-size: 22px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -138,7 +149,7 @@
   .jvm-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .jvm-chart { border: 1px solid var(--rule); padding: 7px 9px 5px; min-width: 0; }
   .jvm-chart-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-  .jvm-chart svg { width: 100%; height: 72px; display: block; }
+  .jvm-chart svg { width: 100%; height: 110px; display: block; }
   .jvm-chart-stats { font-size: 10px; color: var(--muted); margin: 3px 0 0; font-variant-numeric: tabular-nums; }
   .jvm-note { font-size: 11px; color: var(--muted); margin: 6px 0 0; min-height: 16px; }
   .jvm-details { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
@@ -184,11 +195,14 @@
         <div class="kicker">Jvm / runtime</div>
         <h2>JVM</h2>
       </div>
-      <div class="jvm-windows" id="jvmWindowButtons" role="group" aria-label="JVM 时间窗">
-        <button type="button" data-window="5m" aria-pressed="false">5m</button>
-        <button type="button" data-window="15m" aria-pressed="true">15m</button>
-        <button type="button" data-window="30m" aria-pressed="false">30m</button>
-        <button type="button" data-window="1h" aria-pressed="false">1h</button>
+      <div class="jvm-head-right">
+        <div class="jvm-windows" id="jvmWindowButtons" role="group" aria-label="JVM 时间窗">
+          <button type="button" data-window="5m" aria-pressed="false">5m</button>
+          <button type="button" data-window="15m" aria-pressed="true">15m</button>
+          <button type="button" data-window="30m" aria-pressed="false">30m</button>
+          <button type="button" data-window="1h" aria-pressed="false">1h</button>
+        </div>
+        <button class="jvm-collapse" id="jvmCollapse" type="button" aria-expanded="true">收起</button>
       </div>
     </div>
 
@@ -202,22 +216,23 @@
     <div class="jvm-charts">
       <div class="jvm-chart">
         <div class="jvm-chart-head"><span>堆使用</span><span id="jvmHeapLatest">—</span></div>
-        <svg id="jvmHeapChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="堆使用趋势"></svg>
+        <svg id="jvmHeapChart" viewBox="0 0 560 110" role="img" aria-label="堆使用趋势"></svg>
         <p class="jvm-chart-stats" id="jvmHeapStats">—</p>
       </div>
       <div class="jvm-chart">
         <div class="jvm-chart-head"><span>CPU</span><span id="jvmCpuLatest">—</span></div>
-        <svg id="jvmCpuChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="CPU 趋势"></svg>
+        <svg id="jvmCpuChart" viewBox="0 0 560 110" role="img" aria-label="CPU 趋势"></svg>
         <p class="jvm-chart-stats" id="jvmCpuStats">—</p>
       </div>
       <div class="jvm-chart">
         <div class="jvm-chart-head"><span>线程</span><span id="jvmThreadsLatest">—</span></div>
-        <svg id="jvmThreadsChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="线程趋势"></svg>
+        <svg id="jvmThreadsChart" viewBox="0 0 560 110" role="img" aria-label="线程趋势"></svg>
         <p class="jvm-chart-stats" id="jvmThreadsStats">—</p>
       </div>
       <div class="jvm-chart">
         <div class="jvm-chart-head"><span>GC 暂停</span><span id="jvmGcPauseLatest">—</span></div>
-        <svg id="jvmGcChart" viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="GC 暂停趋势"></svg>
+        <svg id="jvmGcChart" viewBox="0 0 560 110" role="img" aria-label="GC 暂停趋势"></svg>
+        <p class="jvm-chart-stats" id="jvmGcStats">—</p>
       </div>
     </div>
     <p class="jvm-note" id="jvmSeriesState"></p>
@@ -449,6 +464,11 @@ function fmtOrDash(value, formatter) { return value < 0 ? "—" : formatter(valu
 let jvmSummaryTimer = null;
 let jvmSeriesTimer = null;
 let jvmWindow = "15m";
+let jvmCollapsed = false;
+let lastJvmSeries = null;
+let jvmResizeTimer = null;
+let jvmSeriesRequestId = 0;
+const JVM_COLLAPSE_KEY = "jvm-collapsed";
 
 function fillPools(pools) {
   const body = document.getElementById("jvmPoolsBody");
@@ -497,66 +517,106 @@ async function loadJvmSummary() {
   }
 }
 
-function chartCoords(values, min, max) {
-  if (!values.length) return [];
-  if (max - min < 1e-9) { max = min + 1; }
-  return values.map(function (value, index) {
-    const x = values.length === 1 ? 50 : (index / (values.length - 1)) * 100;
-    const y = 30 - ((value - min) / (max - min)) * 22;
-    return { x: x, y: y, value: value };
-  });
+function svgNode(tag, attrs, parent) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+  if (parent) parent.appendChild(node);
+  return node;
 }
 
-function appendChartText(svg, x, y, text, anchor) {
-  const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
-  label.setAttribute("x", String(x));
-  label.setAttribute("y", String(y));
-  label.setAttribute("font-size", "3.2");
-  label.setAttribute("fill", "#6f675a");
-  if (anchor) label.setAttribute("text-anchor", anchor);
-  label.textContent = text;
-  svg.appendChild(label);
+/** 二次贝塞尔中点平滑，避免每秒数据出现锯齿 */
+function chartPath(points) {
+  if (!points.length) return "";
+  if (points.length === 1) return "M" + points[0].x.toFixed(2) + "," + points[0].y.toFixed(2);
+  let d = "M" + points[0].x.toFixed(2) + "," + points[0].y.toFixed(2);
+  for (let i = 1; i < points.length - 1; i++) {
+    const cx = (points[i].x + points[i + 1].x) / 2;
+    const cy = (points[i].y + points[i + 1].y) / 2;
+    d += " Q" + points[i].x.toFixed(2) + "," + points[i].y.toFixed(2)
+      + " " + cx.toFixed(2) + "," + cy.toFixed(2);
+  }
+  const last = points[points.length - 1];
+  return d + " L" + last.x.toFixed(2) + "," + last.y.toFixed(2);
 }
 
-function renderChart(svgId, seriesList, formatValue, startMillis, endMillis) {
+/**
+ * 按实际像素尺寸绘制：viewBox 与实际宽高一致，文字不再被拉伸。
+ * seriesList: [{values, times?}]；times 缺省时按窗口起止均匀分布。
+ */
+function renderChart(svgId, seriesList, formatValue, startMillis, endMillis, minZero) {
   const svg = document.getElementById(svgId);
   svg.innerHTML = "";
-  const colors = ["#b23a2b", "#4b5d52"];
   const all = [];
-  seriesList.forEach(function (item) { item.values.forEach(function (v) { all.push(v); }); });
-  if (!all.length) { return; }
-  const min = Math.min.apply(null, all);
-  const max = Math.max.apply(null, all);
-  const fmt = formatValue || function (v) { return String(Math.round(v * 100) / 100); };
+  seriesList.forEach(function (item) {
+    item.values.forEach(function (value) { all.push(minZero ? Math.max(0, value) : value); });
+  });
+  if (!all.length) return;
+
+  const width = Math.max(160, Math.round(svg.clientWidth || 300));
+  const height = 110;
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.removeAttribute("preserveAspectRatio");
+
+  let min = Math.min.apply(null, all);
+  let max = Math.max.apply(null, all);
+  if (minZero) {
+    min = 0;
+  } else {
+    const lowerPad = (max - min) * 0.08 || 1;
+    min -= lowerPad;
+  }
+  max += (max - min) * 0.08 || 1;
+  if (max - min < 1e-9) max = min + 1;
+
+  const left = 44, right = 10, top = 10, bottom = 22;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const colors = ["#b23a2b", "#4b5d52"];
+  const span = endMillis - startMillis || 1;
+
+  for (let i = 0; i < 3; i++) {
+    const y = top + (plotHeight / 2) * i;
+    svgNode("line", {
+      x1: left, y1: y, x2: width - right, y2: y,
+      stroke: "#e2dccd", "stroke-width": 1
+    }, svg);
+  }
+
   seriesList.forEach(function (item, index) {
     if (!item.values.length) return;
-    const coords = chartCoords(item.values, min, max);
-    const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-    polyline.setAttribute("points", coords.map(function (p) {
-      return p.x.toFixed(2) + "," + p.y.toFixed(2);
-    }).join(" "));
-    polyline.setAttribute("fill", "none");
-    polyline.setAttribute("stroke", colors[index % colors.length]);
-    polyline.setAttribute("stroke-width", "1.5");
-    polyline.setAttribute("vector-effect", "non-scaling-stroke");
-    svg.appendChild(polyline);
-    coords.forEach(function (p) {
-      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      circle.setAttribute("cx", p.x.toFixed(2));
-      circle.setAttribute("cy", p.y.toFixed(2));
-      circle.setAttribute("r", "0.9");
-      circle.setAttribute("fill", colors[index % colors.length]);
-      const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-      title.textContent = String(Math.round(p.value * 100) / 100);
-      circle.appendChild(title);
-      svg.appendChild(circle);
+    const values = item.values.map(function (value) { return minZero ? Math.max(0, value) : value; });
+    const times = item.times || values.map(function (_, i) {
+      return startMillis + (values.length <= 1 ? 0 : (i / (values.length - 1)) * span);
     });
+    const points = values.map(function (value, i) {
+      return {
+        x: left + ((times[i] - startMillis) / span) * plotWidth,
+        y: top + (1 - (value - min) / (max - min)) * plotHeight
+      };
+    });
+    svgNode("path", {
+      d: chartPath(points),
+      fill: "none",
+      stroke: colors[index % colors.length],
+      "stroke-width": 2,
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round"
+    }, svg);
   });
-  appendChartText(svg, 1, 6, fmt(max));
-  appendChartText(svg, 1, 34, fmt(min));
-  if (startMillis != null && endMillis != null) {
-    appendChartText(svg, 0, 42, new Date(startMillis).toLocaleTimeString());
-    appendChartText(svg, 100, 42, new Date(endMillis).toLocaleTimeString(), "end");
+
+  const format = formatValue || function (value) {
+    return String(Math.round(value * 100) / 100);
+  };
+  svgNode("text", { x: 4, y: top + 4, "font-size": 10, fill: "#6f675a" }, svg).textContent = format(max);
+  svgNode("text", { x: 4, y: top + plotHeight + 4, "font-size": 10, fill: "#6f675a" }, svg)
+    .textContent = format(min);
+  for (let i = 0; i < 4; i++) {
+    const ratio = i / 3;
+    const x = left + ratio * plotWidth;
+    const anchor = i === 0 ? "start" : (i === 3 ? "end" : "middle");
+    svgNode("text", {
+      x: x, y: height - 5, "font-size": 9, fill: "#6f675a", "text-anchor": anchor
+    }, svg).textContent = new Date(startMillis + ratio * span).toLocaleTimeString();
   }
 }
 
@@ -564,6 +624,23 @@ function fmtStatsLine(stats, formatter) {
   if (!stats) return "—";
   return "min " + formatter(stats.min) + " · avg " + formatter(stats.avg)
     + " · max " + formatter(stats.max);
+}
+
+function valuesStats(values) {
+  if (!values.length) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  values.forEach(function (value) {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+    sum += value;
+  });
+  return { min: min, avg: sum / values.length, max: max, last: values[values.length - 1] };
+}
+
+function fmtGcRate(value) {
+  return value.toFixed(1) + " ms/s";
 }
 
 function gcPauseRates(points) {
@@ -583,84 +660,180 @@ function setJvmWindow(name) {
   document.querySelectorAll("#jvmWindowButtons button").forEach(function (button) {
     button.setAttribute("aria-pressed", button.dataset.window === name ? "true" : "false");
   });
-  loadJvmSeries();
+  if (!jvmCollapsed) {
+    loadJvmSeries();
+  }
 }
 
 document.querySelectorAll("#jvmWindowButtons button").forEach(function (button) {
   button.addEventListener("click", function () { setJvmWindow(button.dataset.window); });
 });
 
+/** 用最近一次序列数据重绘四张图、统计行与提示 */
+function renderJvmCharts(data) {
+  lastJvmSeries = data;
+  const state = document.getElementById("jvmSeriesState");
+  const points = data.points || [];
+  if (!points.length) {
+    ["jvmHeapChart", "jvmCpuChart", "jvmThreadsChart", "jvmGcChart"].forEach(function (id) {
+      document.getElementById(id).innerHTML = "";
+    });
+    ["jvmHeapStats", "jvmCpuStats", "jvmThreadsStats", "jvmGcStats"].forEach(function (id) {
+      document.getElementById(id).textContent = "—";
+    });
+    document.getElementById("jvmHeapLatest").textContent = "—";
+    document.getElementById("jvmCpuLatest").textContent = "—";
+    document.getElementById("jvmThreadsLatest").textContent = "—";
+    document.getElementById("jvmGcPauseLatest").textContent = "—";
+    state.textContent = "暂无 JVM 采样数据";
+    return;
+  }
+
+  const times = points.map(function (point) { return point.t; });
+  const WINDOW_MILLIS = { "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000 };
+  const windowMillis = WINDOW_MILLIS[data.window] || 900000;
+  //时间轴始终锚定“当前时刻往前一个窗口”，即使数据尚未填满，刻度也每秒左移
+  const domainStart = data.endMillis - windowMillis;
+  const heapUsed = points.map(function (point) { return point.heapUsed; });
+  const heapCommitted = points.map(function (point) { return point.heapCommitted; });
+  const cpuProcess = points.map(function (point) {
+    return point.cpuProcess < 0 ? 0 : point.cpuProcess;
+  });
+  const cpuSystem = points.map(function (point) {
+    return point.cpuSystem < 0 ? 0 : point.cpuSystem;
+  });
+  const threads = points.map(function (point) { return point.threads; });
+  const rates = gcPauseRates(points);
+
+  renderChart("jvmHeapChart", [
+    { values: heapUsed, times: times },
+    { values: heapCommitted, times: times }
+  ], fmtBytes, domainStart, data.endMillis, false);
+  renderChart("jvmCpuChart", [
+    { values: cpuProcess, times: times },
+    { values: cpuSystem, times: times }
+  ], fmtPct, domainStart, data.endMillis, true);
+  renderChart("jvmThreadsChart", [{ values: threads, times: times }],
+    function (value) { return String(Math.round(value)); },
+    domainStart, data.endMillis, true);
+  renderChart("jvmGcChart", [{ values: rates, times: times.slice(1) }],
+    fmtGcRate, domainStart, data.endMillis, true);
+
+  const stats = data.stats || {};
+  [
+    ["jvmHeapStats", "heapUsed", fmtBytes],
+    ["jvmCpuStats", "cpuProcess", fmtPct],
+    ["jvmThreadsStats", "threads", function (value) { return String(Math.round(value)); }]
+  ].forEach(function (entry) {
+    const value = stats[entry[1]] || valuesStats(
+      entry[1] === "heapUsed" ? heapUsed : (entry[1] === "cpuProcess" ? cpuProcess : threads));
+    document.getElementById(entry[0]).textContent = fmtStatsLine(value, entry[2]);
+  });
+  document.getElementById("jvmGcStats").textContent = fmtStatsLine(valuesStats(rates), fmtGcRate);
+
+  const last = points[points.length - 1];
+  document.getElementById("jvmHeapLatest").textContent = fmtBytes(last.heapUsed);
+  document.getElementById("jvmCpuLatest").textContent = fmtPct(last.cpuProcess);
+  document.getElementById("jvmThreadsLatest").textContent = String(last.threads);
+  document.getElementById("jvmGcPauseLatest").textContent = rates.length
+    ? fmtGcRate(rates[rates.length - 1]) : "—";
+
+  const from = new Date(domainStart).toLocaleTimeString();
+  const to = new Date(data.endMillis).toLocaleTimeString();
+  const range = from + " – " + to;
+  if (data.availableMillis < 60000) {
+    state.textContent = range + " · 仅有 " + Math.max(1, Math.round(data.availableMillis / 1000)) + " 秒数据";
+  } else if (data.availableMillis + data.sampleIntervalMillis < windowMillis) {
+    state.textContent = range + " · 仅有 " + Math.round(data.availableMillis / 60000) + " 分钟数据";
+  } else {
+    state.textContent = range;
+  }
+}
+
 async function loadJvmSeries() {
   const state = document.getElementById("jvmSeriesState");
+  const requestId = ++jvmSeriesRequestId;
   try {
     const resp = await fetch("/api/jvm/series?window=" + encodeURIComponent(jvmWindow));
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     const data = await resp.json();
-    const points = data.points || [];
-    const heap = points.map(function (p) { return p.heapUsed; });
-    const committed = points.map(function (p) { return p.heapCommitted; });
-    renderChart("jvmHeapChart", [{ values: heap }, { values: committed }],
-      fmtBytes, data.startMillis, data.endMillis);
-    renderChart("jvmCpuChart", [
-      { values: points.map(function (p) { return p.cpuProcess; }) },
-      { values: points.map(function (p) { return p.cpuSystem; }) }
-    ], fmtPct, data.startMillis, data.endMillis);
-    renderChart("jvmThreadsChart", [{ values: points.map(function (p) { return p.threads; }) }],
-      function (v) { return String(Math.round(v)); }, data.startMillis, data.endMillis);
-    const rates = gcPauseRates(points);
-    renderChart("jvmGcChart", [{ values: rates }],
-      function (v) { return v.toFixed(1) + " ms/s"; }, data.startMillis, data.endMillis);
-
-    const stats = data.stats || {};
-    [
-      ["jvmHeapStats", "heapUsed", fmtBytes],
-      ["jvmCpuStats", "cpuProcess", fmtPct],
-      ["jvmThreadsStats", "threads", function (v) { return String(Math.round(v)); }]
-    ].forEach(function (entry) {
-      document.getElementById(entry[0]).textContent =
-        points.length ? fmtStatsLine(stats[entry[1]], entry[2]) : "—";
-    });
-
-    const last = points.length ? points[points.length - 1] : null;
-    document.getElementById("jvmHeapLatest").textContent = last ? fmtBytes(last.heapUsed) : "—";
-    document.getElementById("jvmCpuLatest").textContent = last ? fmtPct(last.cpuProcess) : "—";
-    document.getElementById("jvmThreadsLatest").textContent = last ? String(last.threads) : "—";
-    document.getElementById("jvmGcPauseLatest").textContent = rates.length
-      ? rates[rates.length - 1].toFixed(1) + " ms/s" : "—";
-    if (!points.length) {
-      state.textContent = "暂无 JVM 采样数据";
-    } else {
-      const from = new Date(data.startMillis).toLocaleTimeString();
-      const to = new Date(data.endMillis).toLocaleTimeString();
-      const range = from + " – " + to;
-      const WINDOW_MILLIS = { "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000 };
-      const windowMillis = WINDOW_MILLIS[data.window] || 900000;
-      if (data.availableMillis < 60000) {
-        state.textContent = range + " · 仅有 " + Math.max(1, Math.round(data.availableMillis / 1000)) + " 秒数据";
-      } else if (data.availableMillis + data.sampleIntervalMillis < windowMillis) {
-        state.textContent = range + " · 仅有 " + Math.round(data.availableMillis / 60000) + " 分钟数据";
-      } else {
-        state.textContent = range;
-      }
-    }
+    if (requestId !== jvmSeriesRequestId) return;
+    renderJvmCharts(data);
   } catch (e) {
-    state.textContent = "JVM 趋势获取失败: " + e.message;
+    if (requestId === jvmSeriesRequestId) {
+      state.textContent = "JVM 趋势获取失败: " + e.message;
+    }
   }
 }
+
+function startJvmSeries() {
+  if (!jvmSeriesTimer) {
+    loadJvmSeries();
+    jvmSeriesTimer = setInterval(loadJvmSeries, 1000);
+  }
+}
+function stopJvmSeries() {
+  if (jvmSeriesTimer) { clearInterval(jvmSeriesTimer); jvmSeriesTimer = null; }
+}
+
+function applyJvmCollapse() {
+  const section = document.querySelector(".jvm");
+  section.classList.toggle("collapsed", jvmCollapsed);
+  const button = document.getElementById("jvmCollapse");
+  button.textContent = jvmCollapsed ? "展开" : "收起";
+  button.setAttribute("aria-expanded", String(!jvmCollapsed));
+  if (jvmCollapsed) {
+    stopJvmSeries();
+    return;
+  }
+  if (!document.hidden) {
+    if (lastJvmSeries) {
+      renderJvmCharts(lastJvmSeries);
+    }
+    startJvmSeries();
+  }
+}
+
+function initJvmCollapse() {
+  try {
+    jvmCollapsed = localStorage.getItem(JVM_COLLAPSE_KEY) === "1";
+  } catch (e) {
+    jvmCollapsed = false;
+  }
+  document.getElementById("jvmCollapse").addEventListener("click", function () {
+    jvmCollapsed = !jvmCollapsed;
+    try {
+      localStorage.setItem(JVM_COLLAPSE_KEY, jvmCollapsed ? "1" : "0");
+    } catch (e) {
+      //隐私模式下忽略
+    }
+    applyJvmCollapse();
+  });
+  applyJvmCollapse();
+}
+
+window.addEventListener("resize", function () {
+  if (jvmCollapsed) return;
+  clearTimeout(jvmResizeTimer);
+  jvmResizeTimer = setTimeout(function () {
+    if (lastJvmSeries) {
+      renderJvmCharts(lastJvmSeries);
+    }
+  }, 150);
+});
 
 function startJvm() {
   if (!jvmSummaryTimer) {
     loadJvmSummary();
-    jvmSummaryTimer = setInterval(loadJvmSummary, 5000);
+    jvmSummaryTimer = setInterval(loadJvmSummary, 1000);
   }
-  if (!jvmSeriesTimer) {
-    loadJvmSeries();
-    jvmSeriesTimer = setInterval(loadJvmSeries, 30000);
+  if (!jvmCollapsed) {
+    startJvmSeries();
   }
 }
 function stopJvm() {
   if (jvmSummaryTimer) { clearInterval(jvmSummaryTimer); jvmSummaryTimer = null; }
-  if (jvmSeriesTimer) { clearInterval(jvmSeriesTimer); jvmSeriesTimer = null; }
+  stopJvmSeries();
 }
 
 async function poll() {
@@ -684,8 +857,12 @@ document.addEventListener("visibilitychange", () => {
   } else {
     start();
     startJvm();
+    if (!jvmCollapsed && lastJvmSeries) {
+      renderJvmCharts(lastJvmSeries);
+    }
   }
 });
+initJvmCollapse();
 start();
 startJvm();
 </script>

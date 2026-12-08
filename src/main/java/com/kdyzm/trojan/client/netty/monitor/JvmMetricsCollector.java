@@ -33,8 +33,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class JvmMetricsCollector {
 
-    public static final long SAMPLE_INTERVAL_MILLIS = 5000L;
-    static final int CAPACITY = 720;
+    public static final long SAMPLE_INTERVAL_MILLIS = 1000L;
+    static final int CAPACITY = 3600;
 
     private final long startedAtMillis = System.currentTimeMillis();
     private final JvmSample[] samples = new JvmSample[CAPACITY];
@@ -266,10 +266,10 @@ public class JvmMetricsCollector {
 
     /** 时间窗：展示名、窗口长度、图表降采样步长 */
     public enum Window {
-        M5("5m", 5 * 60_000L, 5_000L),
-        M15("15m", 15 * 60_000L, 10_000L),
-        M30("30m", 30 * 60_000L, 20_000L),
-        H1("1h", 60 * 60_000L, 30_000L);
+        M5("5m", 5 * 60_000L, 1_000L),
+        M15("15m", 15 * 60_000L, 2_000L),
+        M30("30m", 30 * 60_000L, 5_000L),
+        H1("1h", 60 * 60_000L, 10_000L);
 
         private final String wireName;
         private final long durationMillis;
