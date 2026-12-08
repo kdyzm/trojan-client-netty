@@ -145,7 +145,8 @@ public class AdminHttpHandlerTest {
             TrafficCounter counter = monitor.createCounter("127.0.0.1:9999");
             counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
             geoAdmin = new FakeGeoAdmin();
-            handler = new AdminHttpHandler(monitor, jvmMetrics, store, geoAdmin, executor, registry);
+            handler = new AdminHttpHandler(monitor, jvmMetrics, Runnable::run,
+                    store, geoAdmin, executor, registry);
         }
     }
 

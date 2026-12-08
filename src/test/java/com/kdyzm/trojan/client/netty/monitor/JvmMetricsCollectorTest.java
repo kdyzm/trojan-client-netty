@@ -103,6 +103,21 @@ public class JvmMetricsCollectorTest {
     }
 
     @Test
+    public void testSeriesIgnoresSamplesOutsideWindow() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long end = 1_800_000_000_000L;
+        for (int i = 0; i <= 960; i++) {
+            long t = end - (960L - i) * 1000L;
+            collector.addSample(sample(t, 100 + i, 10, 1));
+        }
+        JvmMetricsCollector.Series series = collector.series("5m");
+        assertEquals(1_000L, series.getStepMillis());
+        assertTrue(series.getPoints().size() >= 299 && series.getPoints().size() <= 302);
+        //5 分钟窗口只包含最后 301 个样本，heap 最小值不应回到 16 分钟前的 100
+        assertTrue(series.getStats().get("heapUsed").getMin() >= 700);
+    }
+
+    @Test
     public void testEmptySeriesHasNoPoints() {
         JvmMetricsCollector collector = new JvmMetricsCollector();
         JvmMetricsCollector.Series series = collector.series("5m");

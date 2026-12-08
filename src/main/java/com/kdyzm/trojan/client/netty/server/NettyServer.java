@@ -1,6 +1,7 @@
 package com.kdyzm.trojan.client.netty.server;
 
 import com.kdyzm.trojan.client.netty.geo.GeoManager;
+import com.kdyzm.trojan.client.netty.monitor.JvmApiExecutor;
 import com.kdyzm.trojan.client.netty.monitor.JvmMetricsCollector;
 import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
@@ -47,6 +48,8 @@ public class NettyServer implements DisposableBean {
 
     private final JvmMetricsCollector jvmMetrics;
 
+    private final JvmApiExecutor jvmApiExecutor;
+
     private final RuleEngine ruleEngine;
 
     private final RulesStore rulesStore;
@@ -70,6 +73,7 @@ public class NettyServer implements DisposableBean {
 
     public NettyServer(ConfigProperties configProperties, ConfigUtil configUtil,
                        TrafficMonitor trafficMonitor, JvmMetricsCollector jvmMetrics,
+                       JvmApiExecutor jvmApiExecutor,
                        RuleEngine ruleEngine, RulesStore rulesStore, GeoManager geoManager,
                        RulesWatcher rulesWatcher, ConfigExecutor configExecutor,
                        RoutingRegistry routingRegistry) {
@@ -77,6 +81,7 @@ public class NettyServer implements DisposableBean {
         this.configUtil = configUtil;
         this.trafficMonitor = trafficMonitor;
         this.jvmMetrics = jvmMetrics;
+        this.jvmApiExecutor = jvmApiExecutor;
         this.ruleEngine = ruleEngine;
         this.rulesStore = rulesStore;
         this.geoManager = geoManager;
@@ -131,8 +136,8 @@ public class NettyServer implements DisposableBean {
             return;
         }
         try {
-            AdminHttpHandler adminHandler = new AdminHttpHandler(trafficMonitor, jvmMetrics, rulesStore,
-                    geoManager, configExecutor, routingRegistry);
+            AdminHttpHandler adminHandler = new AdminHttpHandler(trafficMonitor, jvmMetrics,
+                    jvmApiExecutor, rulesStore, geoManager, configExecutor, routingRegistry);
             ServerBootstrap monitorBootstrap = new ServerBootstrap();
             monitorBootstrap.group(bossGroup, workerGroup)
                     .channel(NioServerSocketChannel.class)

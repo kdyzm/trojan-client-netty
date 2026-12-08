@@ -110,15 +110,37 @@ public class JvmMetricsCollector {
         }
     }
 
-    /** 按时间正序返回当前缓冲中的样本副本 */
-    List<JvmSample> snapshotSamples() {
+    /**
+     * 在锁内直接截取窗口内样本（按时间正序），避免每次请求复制全部 3600 个样本。
+     * 窗口端点取最新样本时间；缓冲为空时以 now 作为端点。
+     */
+    private WindowSnapshot snapshotWindow(long durationMillis, long now) {
         synchronized (lock) {
-            List<JvmSample> result = new ArrayList<>(size);
+            if (size == 0) {
+                return new WindowSnapshot(now, Collections.<JvmSample>emptyList());
+            }
+            JvmSample last = samples[(nextSlot - 1 + CAPACITY) % CAPACITY];
+            long end = last.getTimestampMillis();
+            long cutoff = end - durationMillis;
+            List<JvmSample> result = new ArrayList<>();
             int start = (nextSlot - size + CAPACITY) % CAPACITY;
             for (int i = 0; i < size; i++) {
-                result.add(samples[(start + i) % CAPACITY]);
+                JvmSample sample = samples[(start + i) % CAPACITY];
+                if (sample.getTimestampMillis() >= cutoff) {
+                    result.add(sample);
+                }
             }
-            return result;
+            return new WindowSnapshot(end, result);
+        }
+    }
+
+    private static final class WindowSnapshot {
+        private final long endMillis;
+        private final List<JvmSample> samples;
+
+        private WindowSnapshot(long endMillis, List<JvmSample> samples) {
+            this.endMillis = endMillis;
+            this.samples = samples;
         }
     }
 
@@ -321,16 +343,9 @@ public class JvmMetricsCollector {
 
     public Series series(String windowName) {
         Window window = Window.parse(windowName);
-        List<JvmSample> all = snapshotSamples();
-        long now = System.currentTimeMillis();
-        long end = all.isEmpty() ? now : all.get(all.size() - 1).getTimestampMillis();
-        long cutoff = end - window.durationMillis;
-        List<JvmSample> inWindow = new ArrayList<>();
-        for (JvmSample sample : all) {
-            if (sample.getTimestampMillis() >= cutoff) {
-                inWindow.add(sample);
-            }
-        }
+        WindowSnapshot snapshot = snapshotWindow(window.durationMillis, System.currentTimeMillis());
+        List<JvmSample> inWindow = snapshot.samples;
+        long end = snapshot.endMillis;
         long start = inWindow.isEmpty() ? end : inWindow.get(0).getTimestampMillis();
         return new Series(window.wireName, SAMPLE_INTERVAL_MILLIS, window.stepMillis,
                 start, end, Math.max(0L, end - start), downsample(inWindow, start, window.stepMillis),

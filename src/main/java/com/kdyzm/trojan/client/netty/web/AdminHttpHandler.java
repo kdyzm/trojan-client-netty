@@ -34,6 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 
 @Slf4j
 @ChannelHandler.Sharable
@@ -47,15 +50,18 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
 
     private final TrafficMonitor monitor;
     private final JvmMetricsCollector jvmMetrics;
+    private final Executor jvmApiExecutor;
     private final RulesStore rulesStore;
     private final GeoAdmin geoAdmin;
     private final ConfigExecutor configExecutor;
     private final RoutingRegistry registry;
 
-    public AdminHttpHandler(TrafficMonitor monitor, JvmMetricsCollector jvmMetrics, RulesStore rulesStore,
-                            GeoAdmin geoAdmin, ConfigExecutor configExecutor, RoutingRegistry registry) {
+    public AdminHttpHandler(TrafficMonitor monitor, JvmMetricsCollector jvmMetrics, Executor jvmApiExecutor,
+                            RulesStore rulesStore, GeoAdmin geoAdmin,
+                            ConfigExecutor configExecutor, RoutingRegistry registry) {
         this.monitor = monitor;
         this.jvmMetrics = jvmMetrics;
+        this.jvmApiExecutor = jvmApiExecutor;
         this.rulesStore = rulesStore;
         this.geoAdmin = geoAdmin;
         this.configExecutor = configExecutor;
@@ -94,17 +100,16 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
                 return;
             }
             if ("/api/jvm/summary".equals(path)) {
-                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
-                        JvmJsonWriter.summary(jvmMetrics.summary(), java.util.TimeZone.getDefault().getID()),
-                        "application/json; charset=UTF-8");
+                final HttpVersion version = request.protocolVersion();
+                respondJvmJson(ctx, version,
+                        () -> JvmJsonWriter.summary(jvmMetrics.summary(),
+                                java.util.TimeZone.getDefault().getID()));
                 return;
             }
             if ("/api/jvm/series".equals(path)) {
-                QueryStringDecoder query = new QueryStringDecoder(request.uri());
-                String window = first(query.parameters(), "window");
-                respond(ctx, request.protocolVersion(), HttpResponseStatus.OK,
-                        JvmJsonWriter.series(jvmMetrics.series(window)),
-                        "application/json; charset=UTF-8");
+                final HttpVersion version = request.protocolVersion();
+                final String window = first(new QueryStringDecoder(request.uri()).parameters(), "window");
+                respondJvmJson(ctx, version, () -> JvmJsonWriter.series(jvmMetrics.series(window)));
                 return;
             }
             if ("/api/rules".equals(path)) {
@@ -387,6 +392,28 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             return false;
         }
         return origin.equals("http://" + host) || origin.equals("https://" + host);
+    }
+
+    /**
+     * JVM 指标计算与序列化放到独立执行器，完成后回到该 channel 的 event loop 写响应，
+     * 避免 JMX 读取和窗口聚合占用代理共用的 Netty worker 线程。
+     */
+    private void respondJvmJson(ChannelHandlerContext ctx, HttpVersion version, Supplier<String> supplier) {
+        try {
+            jvmApiExecutor.execute(() -> {
+                final String json;
+                try {
+                    json = supplier.get();
+                } catch (RuntimeException e) {
+                    ctx.executor().execute(() -> respondError(ctx, version, e));
+                    return;
+                }
+                ctx.executor().execute(() -> respond(ctx, version, HttpResponseStatus.OK,
+                        json, "application/json; charset=UTF-8"));
+            });
+        } catch (RejectedExecutionException e) {
+            respond(ctx, version, HttpResponseStatus.SERVICE_UNAVAILABLE, "busy", "text/plain");
+        }
     }
 
     private void respondError(ChannelHandlerContext ctx, HttpVersion version, Throwable error) {
