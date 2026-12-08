@@ -23,6 +23,7 @@ public final class JvmSample {
     private final long unloadedClasses;
     private final long gcCount;
     private final long gcTimeMillis;
+    private final List<JvmGcCollector> gcCollectors;
     private final long directBufferUsed;
     private final long mappedBufferUsed;
     private final long nettyDirectUsed;

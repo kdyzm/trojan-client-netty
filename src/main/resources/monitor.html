@@ -151,6 +151,12 @@
   .jvm-chart-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
   .jvm-chart svg { width: 100%; height: 110px; display: block; }
   .jvm-chart-stats { font-size: 10px; color: var(--muted); margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+  .jvm-gc-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--rule); }
+  .jvm-gc-legend:empty { display: none; }
+  .jvm-gc-legend-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 10px; color: var(--ink); }
+  .jvm-gc-legend-swatch { width: 14px; height: 2px; flex: 0 0 auto; }
+  .jvm-gc-legend-name { font-family: Consolas, monospace; white-space: nowrap; }
+  .jvm-gc-legend-meta { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .jvm-note { font-size: 11px; color: var(--muted); margin: 6px 0 0; min-height: 16px; }
   .jvm-details { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
   .jvm-details h3 { font-family: var(--serif); font-weight: 400; font-size: 16px; margin: 0 0 6px; }
@@ -233,6 +239,7 @@
         <div class="jvm-chart-head"><span>GC 暂停</span><span id="jvmGcPauseLatest">—</span></div>
         <svg id="jvmGcChart" viewBox="0 0 560 110" role="img" aria-label="GC 暂停趋势"></svg>
         <p class="jvm-chart-stats" id="jvmGcStats">—</p>
+        <div class="jvm-gc-legend" id="jvmGcLegend"></div>
       </div>
     </div>
     <p class="jvm-note" id="jvmSeriesState"></p>
@@ -543,13 +550,14 @@ function chartPath(points) {
  * 按实际像素尺寸绘制：viewBox 与实际宽高一致，文字不再被拉伸。
  * seriesList: [{values, times?}]；times 缺省时按窗口起止均匀分布。
  */
-function renderChart(svgId, seriesList, formatValue, startMillis, endMillis, minZero) {
+function renderChart(svgId, seriesList, formatValue, startMillis, endMillis, minZero, extraValues) {
   const svg = document.getElementById(svgId);
   svg.innerHTML = "";
   const all = [];
   seriesList.forEach(function (item) {
     item.values.forEach(function (value) { all.push(minZero ? Math.max(0, value) : value); });
   });
+  (extraValues || []).forEach(function (value) { all.push(minZero ? Math.max(0, value) : value); });
   if (!all.length) return;
 
   const width = Math.max(160, Math.round(svg.clientWidth || 300));
@@ -571,7 +579,7 @@ function renderChart(svgId, seriesList, formatValue, startMillis, endMillis, min
   const left = 44, right = 10, top = 10, bottom = 22;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
-  const colors = ["#b23a2b", "#4b5d52"];
+  const colors = GC_COLORS;
   const span = endMillis - startMillis || 1;
 
   for (let i = 0; i < 3; i++) {
@@ -597,7 +605,7 @@ function renderChart(svgId, seriesList, formatValue, startMillis, endMillis, min
     svgNode("path", {
       d: chartPath(points),
       fill: "none",
-      stroke: colors[index % colors.length],
+      stroke: item.color || colors[index % colors.length],
       "stroke-width": 2,
       "stroke-linejoin": "round",
       "stroke-linecap": "round"
@@ -639,8 +647,14 @@ function valuesStats(values) {
   return { min: min, avg: sum / values.length, max: max, last: values[values.length - 1] };
 }
 
+const GC_COLORS = ["#b23a2b", "#4b5d52", "#8a6b3d", "#5b5f86"];
+
 function fmtGcRate(value) {
   return value.toFixed(1) + " ms/s";
+}
+
+function fmtGcMillis(ms) {
+  return ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : Math.round(ms) + " ms";
 }
 
 function gcPauseRates(points) {
@@ -653,6 +667,115 @@ function gcPauseRates(points) {
     rates.push(dt > 0 && delta >= 0 ? delta / dt : 0);
   }
   return rates;
+}
+
+function findCollector(point, name) {
+  const collectors = point && Array.isArray(point.gcCollectors) ? point.gcCollectors : [];
+  for (let i = 0; i < collectors.length; i++) {
+    if (collectors[i].name === name) return collectors[i];
+  }
+  return null;
+}
+
+/**
+ * 优先按真实收集器拆分暂停速率；没有收集器明细时回退为单条总暂停线。
+ * 返回 series 用于画线，totalRates 用于统计/顶部合计，collectors 用于图例。
+ */
+function buildGcSeries(points) {
+  const last = points[points.length - 1];
+  const collectors = last && Array.isArray(last.gcCollectors) ? last.gcCollectors : [];
+  if (collectors.length) {
+    const series = collectors.map(function (collector, index) {
+      return {
+        name: collector.name,
+        color: GC_COLORS[index % GC_COLORS.length],
+        values: [],
+        times: [],
+        rate: 0
+      };
+    });
+    const totalRates = [];
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const cur = points[i];
+      const dt = (cur.t - prev.t) / 1000;
+      let total = 0;
+      series.forEach(function (item) {
+        const prevCollector = findCollector(prev, item.name);
+        const curCollector = findCollector(cur, item.name);
+        let rate = 0;
+        if (dt > 0 && prevCollector && curCollector) {
+          const delta = curCollector.timeMillis - prevCollector.timeMillis;
+          if (delta >= 0) rate = delta / dt;
+        }
+        item.values.push(rate);
+        item.times.push(cur.t);
+        total += rate;
+      });
+      totalRates.push(total);
+    }
+    series.forEach(function (item) {
+      item.rate = item.values.length ? item.values[item.values.length - 1] : 0;
+    });
+    return { series: series, totalRates: totalRates, collectors: collectors };
+  }
+
+  const rates = gcPauseRates(points);
+  return {
+    series: [{
+      name: "总暂停",
+      color: GC_COLORS[0],
+      values: rates,
+      times: points.slice(1).map(function (point) { return point.t; })
+    }],
+    totalRates: rates,
+    collectors: null
+  };
+}
+
+function renderGcLegend(gcData, points) {
+  const legend = document.getElementById("jvmGcLegend");
+  legend.innerHTML = "";
+  const last = points[points.length - 1];
+  if (gcData.collectors) {
+    gcData.collectors.forEach(function (collector, index) {
+      const item = document.createElement("span");
+      item.className = "jvm-gc-legend-item";
+      const swatch = document.createElement("span");
+      swatch.className = "jvm-gc-legend-swatch";
+      swatch.style.background = GC_COLORS[index % GC_COLORS.length];
+      const name = document.createElement("span");
+      name.className = "jvm-gc-legend-name";
+      name.textContent = collector.name;
+      const meta = document.createElement("span");
+      meta.className = "jvm-gc-legend-meta";
+      meta.textContent = collector.count + " 次 · " + fmtGcMillis(collector.timeMillis)
+        + " · " + fmtGcRate(gcData.series[index].rate);
+      item.appendChild(swatch);
+      item.appendChild(name);
+      item.appendChild(meta);
+      legend.appendChild(item);
+    });
+    return;
+  }
+
+  const item = document.createElement("span");
+  item.className = "jvm-gc-legend-item";
+  const swatch = document.createElement("span");
+  swatch.className = "jvm-gc-legend-swatch";
+  swatch.style.background = GC_COLORS[0];
+  const name = document.createElement("span");
+  name.className = "jvm-gc-legend-name";
+  name.textContent = "总暂停";
+  const meta = document.createElement("span");
+  meta.className = "jvm-gc-legend-meta";
+  meta.textContent = last.gcCount + " 次 · " + fmtGcMillis(last.gcTimeMillis)
+    + " · " + fmtGcRate(gcData.series[0].values.length
+      ? gcData.series[0].values[gcData.series[0].values.length - 1] : 0);
+  item.appendChild(swatch);
+  item.appendChild(name);
+  item.appendChild(meta);
+  legend.appendChild(item);
 }
 
 function setJvmWindow(name) {
@@ -681,6 +804,7 @@ function renderJvmCharts(data) {
     ["jvmHeapStats", "jvmCpuStats", "jvmThreadsStats", "jvmGcStats"].forEach(function (id) {
       document.getElementById(id).textContent = "—";
     });
+    document.getElementById("jvmGcLegend").innerHTML = "";
     document.getElementById("jvmHeapLatest").textContent = "—";
     document.getElementById("jvmCpuLatest").textContent = "—";
     document.getElementById("jvmThreadsLatest").textContent = "—";
@@ -703,7 +827,8 @@ function renderJvmCharts(data) {
     return point.cpuSystem < 0 ? 0 : point.cpuSystem;
   });
   const threads = points.map(function (point) { return point.threads; });
-  const rates = gcPauseRates(points);
+  const gcData = buildGcSeries(points);
+  const rates = gcData.totalRates;
 
   renderChart("jvmHeapChart", [
     { values: heapUsed, times: times },
@@ -716,8 +841,9 @@ function renderJvmCharts(data) {
   renderChart("jvmThreadsChart", [{ values: threads, times: times }],
     function (value) { return String(Math.round(value)); },
     domainStart, data.endMillis, true);
-  renderChart("jvmGcChart", [{ values: rates, times: times.slice(1) }],
-    fmtGcRate, domainStart, data.endMillis, true);
+  renderChart("jvmGcChart", gcData.series,
+    fmtGcRate, domainStart, data.endMillis, true, gcData.totalRates);
+  renderGcLegend(gcData, points);
 
   const stats = data.stats || {};
   [

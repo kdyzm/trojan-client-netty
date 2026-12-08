@@ -293,6 +293,7 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 
 - 每 1 秒采样一次，保留最近 1 小时的原始样本（3600 个）；页面提供 5m / 15m / 30m / 1h 时间窗，曲线每秒左移。
 - 启动至今汇总包括：运行时长、进程/系统 CPU、堆使用与峰值、线程数与峰值、GC 累计次数与耗时、类加载情况。
+- GC 暂停图按 JVM 实际收集器分别绘制（如 `PS Scavenge` / `PS MarkSweep`），图例显示各收集器的累计次数、累计耗时与当前暂停速率；没有收集器明细时回退为单条总暂停线。
 - 明细包括内存池（Eden/Survivor/Old/Metaspace 等）、JVM direct/mapped 缓冲区、Netty 缓冲区和操作系统指标（负载、物理内存、swap、文件描述符）。
 - 数据仅在内存中，JVM 重启后重新统计；不支持的平台指标显示为「—」。
 - 只读接口：`GET /api/jvm/summary`、`GET /api/jvm/series?window=5m|15m|30m|1h`。

@@ -2,6 +2,7 @@ package com.kdyzm.trojan.client.netty.monitor;
 
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
@@ -11,6 +12,12 @@ import static org.junit.Assert.assertTrue;
 public class JvmMetricsCollectorTest {
 
     private JvmSample sample(long time, long heap, int threads, double cpu) {
+        return sample(time, heap, threads, cpu, Collections.singletonList(
+                new JvmGcCollector("PS Scavenge", 1, 2)));
+    }
+
+    private JvmSample sample(long time, long heap, int threads, double cpu,
+                             java.util.List<JvmGcCollector> collectors) {
         return JvmSample.builder()
                 .timestampMillis(time)
                 .heapUsed(heap).heapCommitted(heap).heapMax(heap * 2)
@@ -18,7 +25,7 @@ public class JvmMetricsCollectorTest {
                 .processCpu(cpu).systemCpu(cpu)
                 .threadCount(threads).daemonThreadCount(1)
                 .loadedClasses(10).unloadedClasses(0)
-                .gcCount(1).gcTimeMillis(2)
+                .gcCount(1).gcTimeMillis(2).gcCollectors(collectors)
                 .directBufferUsed(3).mappedBufferUsed(4)
                 .nettyDirectUsed(5).nettyHeapUsed(6)
                 .loadAverage(0.1)
@@ -36,6 +43,7 @@ public class JvmMetricsCollectorTest {
         assertTrue(sample.getTimestampMillis() > 0);
         assertTrue(sample.getThreadCount() > 0);
         assertNotNull(sample.getPools());
+        assertNotNull(sample.getGcCollectors());
         assertTrue(sample.getHeapMax() >= -1);
     }
 
@@ -115,6 +123,23 @@ public class JvmMetricsCollectorTest {
         assertTrue(series.getPoints().size() >= 299 && series.getPoints().size() <= 302);
         //5 分钟窗口只包含最后 301 个样本，heap 最小值不应回到 16 分钟前的 100
         assertTrue(series.getStats().get("heapUsed").getMin() >= 700);
+    }
+
+    @Test
+    public void testSeriesPointsCarryGcCollectors() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long end = 1_800_000_000_000L;
+        for (int i = 0; i <= 300; i++) {
+            long t = end - (300L - i) * 1000L;
+            collector.addSample(sample(t, 100, 10, 1, Arrays.asList(
+                    new JvmGcCollector("PS Scavenge", i, i * 2L),
+                    new JvmGcCollector("PS MarkSweep", 0, 0))));
+        }
+        JvmMetricsCollector.Series series = collector.series("5m");
+        JvmMetricsCollector.Point last = series.getPoints().get(series.getPoints().size() - 1);
+        assertEquals(2, last.getGcCollectors().size());
+        assertEquals("PS Scavenge", last.getGcCollectors().get(0).getName());
+        assertEquals(300L, last.getGcCollectors().get(0).getCount());
     }
 
     @Test

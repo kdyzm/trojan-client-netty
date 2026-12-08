@@ -81,6 +81,7 @@ public final class JvmJsonWriter {
             field(sb, "threads", p.getThreads()).append(',');
             field(sb, "gcCount", p.getGcCount()).append(',');
             field(sb, "gcTimeMillis", p.getGcTimeMillis()).append(',');
+            sb.append("\"gcCollectors\":").append(collectors(p.getGcCollectors())).append(',');
             field(sb, "directBuffers", p.getDirectBuffers());
             sb.append('}');
         }
@@ -121,6 +122,9 @@ public final class JvmJsonWriter {
     }
 
     private static String collectors(List<JvmGcCollector> collectors) {
+        if (collectors == null) {
+            return "[]";
+        }
         StringBuilder sb = new StringBuilder(128);
         sb.append('[');
         for (int i = 0; i < collectors.size(); i++) {

@@ -26,7 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * JVM 指标常驻采样器：每 5 秒读取一次 JMX，写入 720 槽环形缓冲（覆盖 1 小时），
+ * JVM 指标常驻采样器：每 1 秒读取一次 JMX，写入 3600 槽环形缓冲（覆盖 1 小时），
  * 并维护启动至今的堆/线程/CPU 峰值。数据只在内存中，JVM 重启归零。
  */
 @Slf4j
@@ -182,7 +182,7 @@ public class JvmMetricsCollector {
                 .daemonThreadCount(threads.getDaemonThreadCount())
                 .loadedClasses(classes.getTotalLoadedClassCount())
                 .unloadedClasses(classes.getUnloadedClassCount())
-                .gcCount(gc.count).gcTimeMillis(gc.timeMillis)
+                .gcCount(gc.count).gcTimeMillis(gc.timeMillis).gcCollectors(gc.collectors)
                 .directBufferUsed(buffers.direct).mappedBufferUsed(buffers.mapped)
                 .nettyDirectUsed(buffers.nettyDirect).nettyHeapUsed(buffers.nettyHeap)
                 .loadAverage(os.loadAverage)
@@ -209,7 +209,7 @@ public class JvmMetricsCollector {
             time += t;
             collectors.add(new JvmGcCollector(bean.getName(), c, t));
         }
-        return new GcSnapshot(count, time, collectors);
+        return new GcSnapshot(count, time, Collections.unmodifiableList(collectors));
     }
 
     private List<JvmMemoryPool> readPools() {
@@ -404,6 +404,7 @@ public class JvmMetricsCollector {
         private int threads;
         private long gcCount;
         private long gcTimeMillis;
+        private List<JvmGcCollector> gcCollectors;
         private long directBuffers;
         private int count;
 
@@ -417,13 +418,16 @@ public class JvmMetricsCollector {
             directBuffers += sample.getDirectBufferUsed();
             gcCount = sample.getGcCount();
             gcTimeMillis = sample.getGcTimeMillis();
+            if (sample.getGcCollectors() != null) {
+                gcCollectors = sample.getGcCollectors();
+            }
             count++;
         }
 
         private Point toPoint() {
             return new Point(t, heapUsed / count, heapCommitted / count,
                     cpuProcess / count, cpuSystem / count, threads / count,
-                    gcCount, gcTimeMillis, directBuffers / count);
+                    gcCount, gcTimeMillis, gcCollectors, directBuffers / count);
         }
     }
 
@@ -451,6 +455,7 @@ public class JvmMetricsCollector {
         private final int threads;
         private final long gcCount;
         private final long gcTimeMillis;
+        private final List<JvmGcCollector> gcCollectors;
         private final long directBuffers;
     }
 

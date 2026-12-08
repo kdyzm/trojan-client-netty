@@ -17,6 +17,7 @@ public class JvmJsonWriterTest {
                 .nonHeapUsed(1).nonHeapCommitted(2)
                 .processCpu(3.5).systemCpu(4.5).threadCount(5).daemonThreadCount(1)
                 .loadedClasses(6).unloadedClasses(0).gcCount(7).gcTimeMillis(8)
+                .gcCollectors(Collections.singletonList(new JvmGcCollector("G1 Young", 7, 8)))
                 .directBufferUsed(9).mappedBufferUsed(0).nettyDirectUsed(1).nettyHeapUsed(2)
                 .loadAverage(0.5).freePhysical(1).totalPhysical(2).freeSwap(3).totalSwap(4)
                 .openFds(5).maxFds(6)
@@ -40,7 +41,8 @@ public class JvmJsonWriterTest {
     @Test
     public void testSeriesJson() {
         JvmMetricsCollector.Point point = new JvmMetricsCollector.Point(
-                1000, 10, 20, 3.5, 4.5, 5, 7, 8, 9);
+                1000, 10, 20, 3.5, 4.5, 5, 7, 8,
+                Collections.singletonList(new JvmGcCollector("G1 Young", 7, 8)), 9);
         Map<String, JvmMetricsCollector.Stats> stats = new LinkedHashMap<>();
         stats.put("heapUsed", new JvmMetricsCollector.Stats(1, 2, 3, 2));
         JvmMetricsCollector.Series series = new JvmMetricsCollector.Series(
@@ -50,6 +52,7 @@ public class JvmJsonWriterTest {
         assertTrue(json.contains("\"window\":\"15m\""));
         assertTrue(json.contains("\"stepMillis\":10000"));
         assertTrue(json.contains("\"points\":[{"));
+        assertTrue(json.contains("\"gcCollectors\":[{\"name\":\"G1 Young\",\"count\":7,\"timeMillis\":8}]"));
         assertTrue(json.contains("\"stats\":{\"heapUsed\":{\"min\":1.0"));
     }
 
