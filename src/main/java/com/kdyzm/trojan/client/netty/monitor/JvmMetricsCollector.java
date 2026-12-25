@@ -112,16 +112,17 @@ public class JvmMetricsCollector {
 
     /**
      * 在锁内直接截取窗口内样本（按时间正序），避免每次请求复制全部 3600 个样本。
-     * 窗口端点取最新样本时间；缓冲为空时以 now 作为端点。
+     * 窗口起点对齐到降采样桶边界，保证最左侧桶在被移出窗口前样本完整、平均值不变；
+     * 缓冲为空时以 now 作为端点。
      */
-    private WindowSnapshot snapshotWindow(long durationMillis, long now) {
+    private WindowSnapshot snapshotWindow(long durationMillis, long stepMillis, long now) {
         synchronized (lock) {
             if (size == 0) {
                 return new WindowSnapshot(now, Collections.<JvmSample>emptyList());
             }
             JvmSample last = samples[(nextSlot - 1 + CAPACITY) % CAPACITY];
             long end = last.getTimestampMillis();
-            long cutoff = end - durationMillis;
+            long cutoff = Math.floorDiv(end - durationMillis, stepMillis) * stepMillis;
             List<JvmSample> result = new ArrayList<>();
             int start = (nextSlot - size + CAPACITY) % CAPACITY;
             for (int i = 0; i < size; i++) {
@@ -343,19 +344,23 @@ public class JvmMetricsCollector {
 
     public Series series(String windowName) {
         Window window = Window.parse(windowName);
-        WindowSnapshot snapshot = snapshotWindow(window.durationMillis, System.currentTimeMillis());
+        WindowSnapshot snapshot = snapshotWindow(window.durationMillis, window.stepMillis, System.currentTimeMillis());
         List<JvmSample> inWindow = snapshot.samples;
         long end = snapshot.endMillis;
         long start = inWindow.isEmpty() ? end : inWindow.get(0).getTimestampMillis();
         return new Series(window.wireName, SAMPLE_INTERVAL_MILLIS, window.stepMillis,
-                start, end, Math.max(0L, end - start), downsample(inWindow, start, window.stepMillis),
+                start, end, Math.max(0L, end - start), downsample(inWindow, window.stepMillis),
                 stats(inWindow));
     }
 
-    private static List<Point> downsample(List<JvmSample> samples, long start, long stepMillis) {
+    /**
+     * 按固定时间网格（epoch 对齐）分桶：同一历史样本永远落在同一个桶里，
+     * 不会因为窗口起点随新样本推进而重新分组，保证历史波形点稳定。
+     */
+    private static List<Point> downsample(List<JvmSample> samples, long stepMillis) {
         Map<Long, Bucket> buckets = new LinkedHashMap<>();
         for (JvmSample sample : samples) {
-            long index = Math.max(0L, (sample.getTimestampMillis() - start) / stepMillis);
+            long index = Math.floorDiv(sample.getTimestampMillis(), stepMillis);
             Bucket bucket = buckets.get(index);
             if (bucket == null) {
                 bucket = new Bucket();

@@ -126,6 +126,59 @@ public class JvmMetricsCollectorTest {
     }
 
     @Test
+    public void testDownsampleBucketsAlignedToFixedTimeGrid() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long base = 1_800_000_000_000L;
+        //窗口首个样本未对齐步长边界；按固定 epoch 网格，后两个样本应跨入各自桶
+        collector.addSample(sample(base + 2100, 100, 10, 1));
+        collector.addSample(sample(base + 2600, 200, 10, 1));
+        collector.addSample(sample(base + 4000, 300, 10, 1));
+        JvmMetricsCollector.Series series = collector.series("15m");
+        assertEquals(2, series.getPoints().size());
+        assertEquals(base + 2600, series.getPoints().get(0).getT());
+        assertEquals(150L, series.getPoints().get(0).getHeapUsed());
+        assertEquals(base + 4000, series.getPoints().get(1).getT());
+        assertEquals(300L, series.getPoints().get(1).getHeapUsed());
+    }
+
+    @Test
+    public void testExistingPointsStayStableWhenNewSampleArrives() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long base = 1_800_000_000_000L;
+        for (int i = 0; i <= 900; i++) {
+            collector.addSample(sample(base - 900_000L + i * 1000L, 1000 + i, 10, 1));
+        }
+        JvmMetricsCollector.Series first = collector.series("15m");
+        collector.addSample(sample(base + 2100, 9999, 10, 1));
+        JvmMetricsCollector.Series second = collector.series("15m");
+        int compared = 0;
+        for (JvmMetricsCollector.Point current : second.getPoints()) {
+            for (JvmMetricsCollector.Point old : first.getPoints()) {
+                if (old.getT() == current.getT()) {
+                    assertEquals(old.getHeapUsed(), current.getHeapUsed());
+                    compared++;
+                    break;
+                }
+            }
+        }
+        assertTrue(compared > 400);
+    }
+
+    @Test
+    public void testWindowCutoffAlignedToBucketBoundary() {
+        JvmMetricsCollector collector = new JvmMetricsCollector();
+        long base = 1_800_000_000_000L;
+        //同一 2 秒桶内的两个样本都应保留：窗口起点对齐到桶边界而不是被截断
+        collector.addSample(sample(base - 898_000L, 300, 10, 1));
+        collector.addSample(sample(base - 897_000L, 400, 10, 1));
+        collector.addSample(sample(base + 2100L, 500, 10, 1));
+        JvmMetricsCollector.Series series = collector.series("15m");
+        JvmMetricsCollector.Point first = series.getPoints().get(0);
+        assertEquals(base - 897_000L, first.getT());
+        assertEquals(350L, first.getHeapUsed());
+    }
+
+    @Test
     public void testSeriesPointsCarryGcCollectors() {
         JvmMetricsCollector collector = new JvmMetricsCollector();
         long end = 1_800_000_000_000L;
