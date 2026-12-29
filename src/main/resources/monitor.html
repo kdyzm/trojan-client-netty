@@ -49,6 +49,9 @@
     border-bottom: 1px solid var(--ink); padding-bottom: 2px;
   }
   .nav-link:hover { color: var(--accent); border-color: var(--accent); }
+  .nav-link.active, .nav-link[aria-current="page"] {
+    color: var(--accent); border-color: var(--accent); border-bottom-width: 2px;
+  }
   main { padding: 22px 0 56px; }
   .summary {
     display: grid; grid-template-columns: repeat(4, 1fr);
@@ -183,6 +186,7 @@
     </div>
     <div class="head-meta">
       <span id="status">连接中…</span>
+      <a class="nav-link active" href="/" aria-current="page">连接监控</a>
       <a class="nav-link" href="/config">规则配置</a>
       <a class="nav-link" href="/nodes">代理节点</a>
     </div>
