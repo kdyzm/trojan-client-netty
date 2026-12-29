@@ -157,6 +157,12 @@
     vertical-align: middle;
   }
   .node-table tbody tr:hover td { background: rgba(178, 58, 43, .035); }
+  .node-table tbody tr.active-row td { background: rgba(75, 93, 82, .10); }
+  .node-table tbody tr.active-row:hover td { background: rgba(75, 93, 82, .10); }
+  .node-table tbody tr.active-row td:first-child { box-shadow: inset 3px 0 0 var(--olive); }
+  .node-table tbody tr.active-row .node-name { font-weight: 600; }
+  .node-table tbody tr.active-row .node-summary,
+  .node-table tbody tr.active-row .node-source { color: var(--ink); }
   .node-table .col-current { width: 44px; text-align: center; }
   .node-table .col-name { min-width: 150px; max-width: 250px; }
   .node-table .col-summary { min-width: 140px; }
@@ -1204,6 +1210,9 @@ function renderNodeRows(data) {
   visible.forEach(function (node) {
     const isActive = node.id === activeId;
     const tr = document.createElement("tr");
+    if (isActive) {
+      tr.className = "active-row";
+    }
 
     const currentTd = el("td", "col-current");
     const dot = el("span", "row-dot" + (isActive ? " active" : ""));

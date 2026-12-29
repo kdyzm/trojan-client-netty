@@ -40,6 +40,7 @@ public class ConnectionTrafficHandler extends ChannelDuplexHandler {
         }
         counter = monitor.createCounter(src);
         ctx.channel().attr(COUNTER_KEY).set(counter);
+        monitor.registerChannel(ctx.channel());
         ctx.fireChannelActive();
     }
 
@@ -61,6 +62,7 @@ public class ConnectionTrafficHandler extends ChannelDuplexHandler {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        monitor.unregisterChannel(ctx.channel());
         if (counter != null) {
             monitor.removeCounter(counter.getId());
         }

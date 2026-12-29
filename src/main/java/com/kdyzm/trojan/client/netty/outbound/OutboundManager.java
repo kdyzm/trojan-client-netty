@@ -38,6 +38,8 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
 
     private final BiFunction<ProxyNode, SingBoxInstance, Outbound> singboxOutboundFactory;
 
+    private final ConnectionCloser connectionCloser;
+
     private volatile Outbound currentProxy;
 
     /** 当前激活的 sing-box 实例；切回原生或启动占位时清空 */
@@ -50,11 +52,11 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
      * 兼容历史单测/原生模式：无 sing-box 运行期，PROXY 固定使用原生 Trojan。
      */
     public OutboundManager(ConfigProperties properties) {
-        this(properties, null, null, null);
+        this(properties, null, null, null, null);
     }
 
     public OutboundManager(ConfigProperties properties, NodeStore nodeStore, SingBoxRuntime singBoxRuntime) {
-        this(properties, nodeStore, singBoxRuntime, null);
+        this(properties, nodeStore, singBoxRuntime, null, null);
     }
 
     /**
@@ -65,11 +67,18 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
      */
     public OutboundManager(ConfigProperties properties, NodeStore nodeStore, SingBoxRuntime singBoxRuntime,
                            BiFunction<ProxyNode, SingBoxInstance, Outbound> singboxOutboundFactory) {
+        this(properties, nodeStore, singBoxRuntime, singboxOutboundFactory, null);
+    }
+
+    public OutboundManager(ConfigProperties properties, NodeStore nodeStore, SingBoxRuntime singBoxRuntime,
+                           BiFunction<ProxyNode, SingBoxInstance, Outbound> singboxOutboundFactory,
+                           ConnectionCloser connectionCloser) {
         this.properties = properties;
         this.nodeStore = nodeStore;
         this.singBoxRuntime = singBoxRuntime;
         this.singboxOutboundFactory = singboxOutboundFactory == null
                 ? DEFAULT_SINGBOX_FACTORY : singboxOutboundFactory;
+        this.connectionCloser = connectionCloser;
         this.currentProxy = new NativeTrojanOutbound(properties);
         this.currentNodeId = NativeNode.NATIVE_ID;
     }
@@ -110,6 +119,7 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
             }
         }
         log.info("当前出站已切换为原生 Trojan: {}", currentProxy.label());
+        closeActiveConnections("当前出站已切换回原生 Trojan");
     }
 
     @Override
@@ -160,6 +170,7 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
         }
         log.info("当前出站已切换为 sing-box 节点: id={}, name={}, port={}",
                 node.getId(), node.getName(), instance.port());
+        closeActiveConnections("当前出站已切换为节点 " + node.getName());
     }
 
     @Override
@@ -172,6 +183,21 @@ public final class OutboundManager implements OutboundRouter, ActiveNodeSwitcher
             return new CoreStatus(CoreStatus.State.NOT_REQUIRED, null, null, null, null, null);
         }
         return status;
+    }
+
+    private void closeActiveConnections(String reason) {
+        if (connectionCloser == null) {
+            return;
+        }
+        try {
+            int closed = connectionCloser.closeAllConnections();
+            if (closed > 0) {
+                log.info("{}，已断开 {} 条本地代理连接以便客户端重连", reason, closed);
+            }
+        } catch (RuntimeException e) {
+            //断开旧连接失败不影响节点切换结果，新连接仍会使用新出站
+            log.warn("断开本地代理连接失败: {}", e.getMessage());
+        }
     }
 
     private void discardQuietly(SingBoxInstance instance) {

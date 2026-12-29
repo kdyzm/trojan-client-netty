@@ -278,6 +278,71 @@ public class OutboundManagerTest {
     }
 
     @Test
+    public void testSuccessfulSwitchClosesAllLocalConnections() throws IOException {
+        FakeSingBoxRuntime runtime = new FakeSingBoxRuntime();
+        AtomicInteger closeCalls = new AtomicInteger();
+        OutboundManager manager = new OutboundManager(config(), newStore(), runtime, null, () -> {
+            closeCalls.incrementAndGet();
+            return 3;
+        });
+
+        manager.activateNode(vlessNode("node-1", "JP Reality"));
+        assertEquals("切换到 sing-box 节点成功后应断开本地连接", 1, closeCalls.get());
+
+        manager.activateNative();
+        assertEquals("切回原生 Trojan 成功后应断开本地连接", 2, closeCalls.get());
+    }
+
+    @Test
+    public void testFailedSwitchDoesNotCloseLocalConnections() {
+        FakeSingBoxRuntime runtime = new FakeSingBoxRuntime();
+        AtomicInteger closeCalls = new AtomicInteger();
+        OutboundManager manager = new OutboundManager(config(), newStore(), runtime, null, () -> {
+            closeCalls.incrementAndGet();
+            return 1;
+        });
+
+        runtime.launchFailure = new IOException("sing-box 内核不可用");
+        try {
+            manager.activateNode(vlessNode("node-1", "JP Reality"));
+            fail("launch 失败应抛出 IOException");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("sing-box"));
+        }
+        assertEquals("切换失败不应断开现有连接", 0, closeCalls.get());
+
+        runtime.launchFailure = null;
+        runtime.activateFailure = new IllegalStateException("激活失败");
+        try {
+            manager.activateNode(vlessNode("node-1", "JP Reality"));
+            fail("activate 失败应抛出 IOException");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("激活失败"));
+        }
+        assertEquals("activate 失败回滚时不应断开现有连接", 0, closeCalls.get());
+    }
+
+    @Test
+    public void testPrepareStartupDoesNotCloseLocalConnections() {
+        FakeSingBoxRuntime runtime = new FakeSingBoxRuntime();
+        AtomicInteger closeCalls = new AtomicInteger();
+        OutboundManager manager = new OutboundManager(config(), newStore(), runtime, null, () -> {
+            closeCalls.incrementAndGet();
+            return 1;
+        });
+
+        manager.prepareStartup(vlessNode("node-1", "JP Reality"));
+        assertEquals("启动占位阶段不应断开连接", 0, closeCalls.get());
+    }
+
+    @Test
+    public void testActivatesNativeWithoutCloserWorks() throws IOException {
+        OutboundManager manager = new OutboundManager(config());
+        manager.activateNative();
+        assertTrue(manager.proxy() instanceof NativeTrojanOutbound);
+    }
+
+    @Test
     public void testSingBoxOutboundLabel() {
         SingBoxOutbound outbound = new SingBoxOutbound("node-9", "节点九", 1080);
         assertEquals("sing-box 节点九(node-9) -> 127.0.0.1:1080", outbound.label());

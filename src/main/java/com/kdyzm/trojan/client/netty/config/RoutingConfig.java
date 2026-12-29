@@ -8,6 +8,7 @@ import com.kdyzm.trojan.client.netty.geo.GeoHistoryStore;
 import com.kdyzm.trojan.client.netty.geo.GeoManager;
 import com.kdyzm.trojan.client.netty.geo.HttpGeoDownloader;
 import com.kdyzm.trojan.client.netty.monitor.NodeApiExecutor;
+import com.kdyzm.trojan.client.netty.monitor.TrafficMonitor;
 import com.kdyzm.trojan.client.netty.outbound.OutboundManager;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.DataPaths;
@@ -116,8 +117,10 @@ public class RoutingConfig {
      */
     @Bean
     public OutboundManager outboundRouter(ConfigProperties properties, NodeStore nodeStore,
-                                          SingBoxCoreManager singBoxCoreManager) {
-        return new OutboundManager(properties, nodeStore, singBoxCoreManager);
+                                          SingBoxCoreManager singBoxCoreManager,
+                                          TrafficMonitor trafficMonitor) {
+        return new OutboundManager(properties, nodeStore, singBoxCoreManager, null,
+                trafficMonitor::closeAllConnections);
     }
 
     @Bean

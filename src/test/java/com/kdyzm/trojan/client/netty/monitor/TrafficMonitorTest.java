@@ -1,11 +1,13 @@
 package com.kdyzm.trojan.client.netty.monitor;
 
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
+import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.Test;
 
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -60,5 +62,21 @@ public class TrafficMonitorTest {
         assertEquals(2, monitor.size());
         monitor.removeCounter(a.getId());
         assertEquals(1, monitor.size());
+    }
+
+    @Test
+    public void testCloseAllConnectionsClosesRegisteredChannelsAndUnregisters() {
+        TrafficMonitor monitor = new TrafficMonitor();
+        assertEquals(0, monitor.closeAllConnections());
+        EmbeddedChannel first = new EmbeddedChannel(new ConnectionTrafficHandler(monitor));
+        EmbeddedChannel second = new EmbeddedChannel(new ConnectionTrafficHandler(monitor));
+        assertEquals(2, monitor.closeAllConnections());
+        first.runPendingTasks();
+        second.runPendingTasks();
+        assertFalse(first.isOpen());
+        assertFalse(second.isOpen());
+        assertEquals(0, monitor.closeAllConnections());
+        first.finishAndReleaseAll();
+        second.finishAndReleaseAll();
     }
 }
