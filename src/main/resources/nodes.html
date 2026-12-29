@@ -343,10 +343,12 @@
   }
   .preview-empty { margin: 0; padding: 14px 4px; }
   .sub-manage-list { border-top: 1px solid var(--ink); }
+  .sub-manage-list.single { border-top: 0; }
   .sub-item {
     display: flex; align-items: flex-start; justify-content: space-between;
     gap: 14px; padding: 12px 2px; border-bottom: 1px solid var(--rule-soft); flex-wrap: wrap;
   }
+  .sub-item:last-child { border-bottom: 0; }
   .sub-main { min-width: 0; flex: 1 1 280px; display: flex; flex-direction: column; gap: 3px; }
   .sub-name { font-family: var(--serif); font-size: 18px; font-weight: 400; line-height: 1.25; overflow-wrap: anywhere; }
   .sub-url { font-family: var(--mono); font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
@@ -354,7 +356,7 @@
   .sub-error { font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
   .sub-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
   .sub-actions .btn { padding: 6px 10px; font-size: 10px; }
-  .sub-empty { padding: 28px 8px; text-align: center; color: var(--muted); font-size: 12px; border-top: 1px solid var(--ink); }
+  .sub-empty { padding: 28px 8px; text-align: center; color: var(--muted); font-size: 12px; }
   .sub-empty b { display: block; font-family: var(--serif); font-size: 20px; font-weight: 400; color: var(--ink); margin-bottom: 4px; }
   .core-grid { border: 1px solid var(--rule); }
   .core-row {
@@ -376,10 +378,16 @@
 
   .btn:focus-visible, .filter-btn:focus-visible, .nav-link:focus-visible,
   .row-btn:focus-visible, .modal-close:focus-visible,
-  .proto-seg button:focus-visible, .field input:focus-visible,
-  .field select:focus-visible, .search-input:focus-visible,
+  .proto-seg button:focus-visible {
+    outline: 2px solid var(--ink); outline-offset: 3px;
+  }
   .select-all input:focus-visible, .preview-row input:focus-visible {
     outline: 2px solid var(--ink); outline-offset: 3px;
+  }
+  .field input:focus-visible, .field select:focus-visible,
+  .search-input:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+    border-color: var(--rule); box-shadow: none;
   }
   @media (max-width: 900px) {
     .shell { padding: 0 18px; }
@@ -1898,6 +1906,7 @@ function renderSubManageList() {
   const list = document.getElementById("subManageList");
   clearChildren(list);
   const subs = catalogData && Array.isArray(catalogData.subscriptions) ? catalogData.subscriptions : [];
+  list.classList.toggle("single", subs.length <= 1);
   if (!subs.length) {
     const empty = el("div", "sub-empty");
     empty.appendChild(el("b", null, "尚未导入订阅"));
