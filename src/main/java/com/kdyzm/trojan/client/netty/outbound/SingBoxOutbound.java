@@ -24,8 +24,11 @@ public class SingBoxOutbound implements Outbound {
 
     private static final String LOCAL_HOST = "127.0.0.1";
 
-    /** 本地 SOCKS5 代理握手超时（毫秒），与出站 TCP 连接超时保持一致 */
-    private static final long PROXY_HANDSHAKE_TIMEOUT_MILLIS = 2000L;
+    /**
+     * 本地 SOCKS5 代理握手超时（毫秒）：需覆盖 sing-box 上游建连与 QUIC/TLS 握手
+     * （Hysteria2 首次握手/端口跳跃可能需要数秒），不能用 2s 的 TCP 连接超时。
+     */
+    private static final long PROXY_HANDSHAKE_TIMEOUT_MILLIS = 10000L;
 
     private final String nodeId;
 

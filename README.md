@@ -312,7 +312,7 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 |---|---|---|
 |原生 Trojan|Netty/TLS 原生实现|仍由 `config.yml` 的 `trojan.server.host` / `trojan.server.port` / `trojan.password` 配置，页面中固定显示为 `native-trojan`（标记“原生”），**不写入 `nodes.yml`、不经过 sing-box、不可通过节点 API/页面编辑或删除**，升级后行为不变|
 |VLESS（手动新增 / 订阅导入）|内置 sing-box|支持 `tcp`/`ws` 传输、`tls`/`reality`/`none` 安全方式、`xtls-rprx-vision` Flow、SNI、Fingerprint、Reality PublicKey/ShortId、WS Path/Host、ALPN、允许自签证书|
-|Hysteria2（手动新增 / 订阅导入）|内置 sing-box|支持 SNI、允许自签证书、Obfs（如 salamander）、上下行 Mbps、端口跳跃、pinSHA256、ALPN|
+|Hysteria2（手动新增 / 订阅导入）|内置 sing-box|支持 SNI、允许自签证书、Obfs（如 salamander）、上下行 Mbps、端口跳跃、pinSHA256、ALPN；订阅中的 `pinSHA256` 为证书 SHA-256（Xray/官方 Hysteria 语义），与 sing-box 的 `certificate_public_key_sha256`（公钥 SPKI 哈希）不兼容，映射时与 v2rayN 一致降级为 `insecure=true`，节点中仍保留 pin 值以便编辑回显|
 |Trojan（手动新增 / 订阅导入）|内置 sing-box|订阅中的 `trojan://` 链接或页面手动新增的 Trojan 节点经 sing-box 出站；与原生 Trojan 节点是两条独立链路|
 
 - 未配置 `nodes.yml` 或 `activeNodeId` 缺失/无效时，当前节点默认回退为 `native-trojan`，行为与升级前完全一致。

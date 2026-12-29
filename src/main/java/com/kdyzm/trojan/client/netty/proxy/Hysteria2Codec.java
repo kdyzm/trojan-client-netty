@@ -1,7 +1,6 @@
 package com.kdyzm.trojan.client.netty.proxy;
 
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -85,15 +84,17 @@ public final class Hysteria2Codec implements ProtocolCodec {
         if (!LinkSupport.isBlank(node.getSni())) {
             tls.put("server_name", node.getSni());
         }
-        tls.put("insecure", node.isAllowInsecure());
+        boolean hasPin = !LinkSupport.isBlank(node.getPinSha256());
+        if (hasPin) {
+            // 订阅中的 pinSHA256 是证书 SHA-256（hex，Xray/官方 Hysteria 语义），
+            // 与 sing-box 的 certificate_public_key_sha256（公钥 SPKI 的 SHA-256）不兼容；
+            // 与 v2rayN 一致：存在 pin 时降级为 insecure，避免连接必然握手失败。
+            decodePinSha256(node.getPinSha256());
+        }
+        tls.put("insecure", node.isAllowInsecure() || hasPin);
         List<String> alpn = LinkSupport.alpnToList(node.getAlpn());
         if (!alpn.isEmpty()) {
             tls.put("alpn", alpn);
-        }
-        if (!LinkSupport.isBlank(node.getPinSha256())) {
-            // sing-box 1.14.12 要求该字段为 32 字节证书公钥的标准 Base64 字符串
-            byte[] pinBytes = decodePinSha256(node.getPinSha256());
-            tls.put("certificate_public_key_sha256", Base64.getEncoder().encodeToString(pinBytes));
         }
         out.put("tls", tls);
 

@@ -29,11 +29,6 @@ public class ProxyLinkCodecTest {
     private static final String PIN_SHA256_HEX =
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-    /**
-     * 上述 hex 解码为 32 字节后的标准 Base64 值。
-     */
-    private static final String PIN_SHA256_BASE64 = "ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8=";
-
     private static final ProxyCodecRegistry REGISTRY = new ProxyCodecRegistry();
 
     @Test
@@ -222,8 +217,19 @@ public class ProxyLinkCodecTest {
         Map<String, Object> tls = asMap(out.get("tls"));
         assertEquals(Boolean.TRUE, tls.get("enabled"));
         assertEquals("x", tls.get("server_name"));
+        assertEquals(Boolean.TRUE, tls.get("insecure"));
+        assertFalse(tls.containsKey("certificate_public_key_sha256"));
+    }
+
+    @Test
+    public void testHysteria2WithoutPinKeepsInsecureSetting() {
+        ProxyNode node = REGISTRY.parseLink(
+                "hysteria2://secret@host:443?sni=example.com&insecure=false#NoPin", "hy2-nopin");
+        assertFalse(node.isAllowInsecure());
+        Map<String, Object> out = REGISTRY.codec(ProtocolType.HYSTERIA2).toSingBoxOutbound(node);
+        Map<String, Object> tls = asMap(out.get("tls"));
         assertEquals(Boolean.FALSE, tls.get("insecure"));
-        assertEquals(PIN_SHA256_BASE64, tls.get("certificate_public_key_sha256"));
+        assertFalse(tls.containsKey("certificate_public_key_sha256"));
     }
 
     @Test

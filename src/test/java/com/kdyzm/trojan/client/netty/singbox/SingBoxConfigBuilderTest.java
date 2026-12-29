@@ -7,7 +7,6 @@ import org.junit.Test;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -150,13 +149,9 @@ public class SingBoxConfigBuilderTest {
         Map<String, Object> tls = map(outbound.get("tls"));
         assertEquals(Boolean.TRUE, tls.get("enabled"));
         assertEquals("hy.example.com", tls.get("server_name"));
-        Object pin = tls.get("certificate_public_key_sha256");
-        assertTrue("certificate_public_key_sha256 应为 Base64 字符串", pin instanceof String);
-        byte[] decoded = Base64.getDecoder().decode((String) pin);
-        assertEquals(32, decoded.length);
-        assertEquals(0x00, decoded[0]);
-        assertEquals((byte) 0x11, decoded[1]);
-        assertEquals((byte) 0xff, decoded[31]);
+        assertEquals(Boolean.TRUE, tls.get("insecure"));
+        assertTrue("存在 pinSha256 时不应输出不兼容的 certificate_public_key_sha256",
+                !tls.containsKey("certificate_public_key_sha256"));
     }
 
     @Test
