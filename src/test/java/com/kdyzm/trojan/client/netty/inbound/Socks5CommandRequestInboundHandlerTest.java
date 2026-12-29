@@ -1,5 +1,6 @@
 package com.kdyzm.trojan.client.netty.inbound;
 
+import com.kdyzm.trojan.client.netty.outbound.OutboundManager;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
 import io.netty.buffer.ByteBuf;
@@ -47,7 +48,7 @@ public class Socks5CommandRequestInboundHandlerTest {
         ConfigProperties configProperties = new ConfigProperties();
         configProperties.setProxyMode("global");
         return new Socks5CommandRequestInboundHandler(null,
-                engine("global"), configProperties, new RelayHandler());
+                engine("global"), new OutboundManager(configProperties), new RelayHandler());
     }
 
     @Test
@@ -103,7 +104,7 @@ public class Socks5CommandRequestInboundHandlerTest {
         RelayHandler relay = new RelayHandler();
         Socks5CommandRequestInboundHandler handler = new Socks5CommandRequestInboundHandler(
                 null, engine("rule", "DOMAIN,blocked.com,BLOCK"),
-                new ConfigProperties(), relay);
+                new OutboundManager(new ConfigProperties()), relay);
         EmbeddedChannel channel = new EmbeddedChannel(Socks5ServerEncoder.DEFAULT,
                 new Socks5CommandRequestDecoder(), handler, relay);
         try {

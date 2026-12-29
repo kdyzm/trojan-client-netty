@@ -67,6 +67,20 @@ public class DataPaths {
         return resolve(properties.getGeositePath());
     }
 
+    public Path nodesFile() {
+        return dataDir().resolve("nodes.yml");
+    }
+
+    /** sing-box 内核及运行期文件目录：data/core */
+    public Path coreDir() {
+        return dataDir().resolve("core");
+    }
+
+    /** 内核设置（手动指定的二进制路径等）：data/core-settings.yml */
+    public Path coreSettingsFile() {
+        return dataDir().resolve("core-settings.yml");
+    }
+
     public Path geoSettingsFile() {
         return dataDir().resolve("geo-settings.yml");
     }

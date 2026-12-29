@@ -1,23 +1,19 @@
 package com.kdyzm.trojan.client.netty.inbound.http;
 
-import com.kdyzm.trojan.client.netty.encoder.TrojanRequestEncoder;
 import com.kdyzm.trojan.client.netty.inbound.BlackListInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.RelayHandler;
 import com.kdyzm.trojan.client.netty.models.HostPort;
 import com.kdyzm.trojan.client.netty.monitor.ConnectionTrafficHandler;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
+import com.kdyzm.trojan.client.netty.outbound.Outbound;
+import com.kdyzm.trojan.client.netty.outbound.OutboundRequest;
+import com.kdyzm.trojan.client.netty.outbound.OutboundRouter;
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
-import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
-import com.kdyzm.trojan.client.netty.util.IpUtil;
-import com.kdyzm.trojan.client.netty.util.SslUtil;
-import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.*;
 import io.netty.channel.embedded.EmbeddedChannel;
-import io.netty.channel.socket.SocketChannel;
-import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.*;
 import io.netty.util.CharsetUtil;
 import io.netty.util.ReferenceCountUtil;
@@ -39,14 +35,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObject> {
 
-    /**
-     * 出站连接超时时间
-     */
-    private static final int CONNECT_TIMEOUT_MILLIS = 2000;
-
     private final RuleEngine ruleEngine;
 
-    private final ConfigProperties configProperties;
+    private final OutboundRouter outboundRouter;
 
     private final EventLoopGroup eventExecutors;
 
@@ -73,10 +64,10 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
     /** 是否已进入逐请求 HTTP 转发模式（区别于 CONNECT 隧道） */
     private boolean httpMode;
 
-    public HttpProxyInboundHandler(RuleEngine ruleEngine, ConfigProperties configProperties,
+    public HttpProxyInboundHandler(RuleEngine ruleEngine, OutboundRouter outboundRouter,
                                    EventLoopGroup eventExecutors, RelayHandler relayHandler) {
         this.ruleEngine = ruleEngine;
-        this.configProperties = configProperties;
+        this.outboundRouter = outboundRouter;
         this.eventExecutors = eventExecutors;
         this.relayHandler = relayHandler;
     }
@@ -171,11 +162,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         }
         ReferenceCountUtil.release(req);
         if (method.equals(HttpMethod.CONNECT)) {
-            if (decision == RoutingDecision.PROXY) {
-                proxyConnectTunnel(decision, ctx, host, port, version);
-            } else {
-                directConnectTunnel(decision, ctx, host, port, version);
-            }
+            connectTunnel(decision, ctx, host, port, version);
         } else {
             connectHttp(decision, ctx, host, port, upgrade);
         }
@@ -293,11 +280,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
                         writeErrorAndClose(ctx, version, HttpResponseStatus.FORBIDDEN);
                         return;
                     }
-                    if (decision == RoutingDecision.PROXY) {
-                        proxyConnectTunnel(decision, ctx, host, port, version);
-                    } else {
-                        directConnectTunnel(decision, ctx, host, port, version);
-                    }
+                    connectTunnel(decision, ctx, host, port, version);
                 }));
     }
 
@@ -356,41 +339,23 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
                              boolean upgrade) {
         //切换目标时先关闭旧连接并禁止其级联关闭客户端，避免旧连接在等待新连接期间断开把客户端带走
         closeCurrentOutbound();
-        final ChannelFuture future;
-        if (decision == RoutingDecision.PROXY) {
+        boolean proxy = decision == RoutingDecision.PROXY;
+        if (proxy) {
             log.info("[proxy][http] {}:{}", host, port);
-            int atyp = IpUtil.parseAddress(host).byteValue();
-            future = connectOutbound(configProperties.getTrojanServerHost(),
-                    configProperties.getTrojanServerPort(), new ChannelInitializer<SocketChannel>() {
-                        @Override
-                        protected void initChannel(SocketChannel ch) throws Exception {
-                            ch.pipeline().addLast(SslUtil.getContext().newHandler(ch.alloc()));
-                            ch.pipeline().addLast(new TrojanRequestEncoder(
-                                    configProperties.getTrojanPassword(), atyp, host, port));
-                            ch.pipeline().addLast(new UpgradeResponseWatcher(ctx));
-                            ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-                        }
-                    });
         } else {
             log.info("[direct][http] {}:{}", host, port);
-            future = connectOutbound(host, port, new ChannelInitializer<SocketChannel>() {
-                @Override
-                protected void initChannel(SocketChannel ch) throws Exception {
-                    ch.pipeline().addLast(new UpgradeResponseWatcher(ctx));
-                    ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-                }
-            });
         }
+        Outbound outbound = proxy ? outboundRouter.proxy() : outboundRouter.direct();
+        //明文/Upgrade 路径把 UpgradeResponseWatcher 作为 preRelayHandler：响应到达先经过本次请求的观察器再看透传
+        ChannelFuture future = outbound.connect(new OutboundRequest(host, port, eventExecutors,
+                ctx.channel(), new UpgradeResponseWatcher(ctx)));
         future.addListener((ChannelFuture f) -> {
             Channel clientChannel = ctx.channel();
             if (f.isSuccess()) {
                 clientChannel.eventLoop().execute(() ->
                         onHttpConnected(ctx, f.channel(), decision, host, port, upgrade));
-            } else if (decision == RoutingDecision.PROXY) {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx,
-                        configProperties.getTrojanServerHost(), configProperties.getTrojanServerPort()));
             } else {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx, host, port));
+                clientChannel.eventLoop().execute(() -> onOutboundFailure(ctx, outbound, host, port));
             }
         });
     }
@@ -588,6 +553,18 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
      */
     private void onConnectFailure(ChannelHandlerContext ctx, String target, int port) {
         log.error("连接目标服务器失败,host={},port={}", target, port);
+        failConnect(ctx);
+    }
+
+    /**
+     * 出站连接失败：日志使用 outbound.label()，不输出 Trojan 密码等敏感信息
+     */
+    private void onOutboundFailure(ChannelHandlerContext ctx, Outbound outbound, String host, int port) {
+        log.error("连接目标服务器失败,outbound={},host={},port={}", outbound.label(), host, port);
+        failConnect(ctx);
+    }
+
+    private void failConnect(ChannelHandlerContext ctx) {
         releasePending();
         writeErrorAndClose(ctx, HttpVersion.HTTP_1_1, HttpResponseStatus.BAD_GATEWAY);
     }
@@ -601,31 +578,20 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
         ctx.writeAndFlush(resp).addListener(ChannelFutureListener.CLOSE);
     }
 
-    /** 发起出站连接（普通 http 与 CONNECT 共用装配差异由调用方决定） */
-    private ChannelFuture connectOutbound(String remoteHost, int remotePort, ChannelInitializer<SocketChannel> initializer) {
-        Bootstrap bootstrap = new Bootstrap();
-        return bootstrap.group(eventExecutors)
-                .channel(NioSocketChannel.class)
-                .remoteAddress(remoteHost, remotePort)
-                .handler(initializer)
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
-                .connect();
-    }
-
-    private void proxyConnectTunnel(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port,
-                                    HttpVersion version) {
-        log.info("[proxy][connect] {}:{}", host, port);
-        int atyp = IpUtil.parseAddress(host).byteValue();
-        ChannelFuture future = connectOutbound(configProperties.getTrojanServerHost(),
-                configProperties.getTrojanServerPort(), new ChannelInitializer<SocketChannel>() {
-                    @Override
-                    protected void initChannel(SocketChannel ch) throws Exception {
-                        ch.pipeline().addLast(SslUtil.getContext().newHandler(ch.alloc()));
-                        ch.pipeline().addLast(new TrojanRequestEncoder(
-                                configProperties.getTrojanPassword(), atyp, host, port));
-                        ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-                    }
-                });
+    /**
+     * CONNECT 隧道：决策后建立出站连接，成功先回 200 再切换为原始透传
+     */
+    private void connectTunnel(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port,
+                               HttpVersion version) {
+        boolean proxy = decision == RoutingDecision.PROXY;
+        if (proxy) {
+            log.info("[proxy][connect] {}:{}", host, port);
+        } else {
+            log.info("[direct][connect] {}:{}", host, port);
+        }
+        Outbound outbound = proxy ? outboundRouter.proxy() : outboundRouter.direct();
+        ChannelFuture future = outbound.connect(new OutboundRequest(host, port, eventExecutors,
+                ctx.channel(), null));
         future.addListener((ChannelFuture f) -> {
             Channel clientChannel = ctx.channel();
             if (f.isSuccess()) {
@@ -636,31 +602,7 @@ public class HttpProxyInboundHandler extends SimpleChannelInboundHandler<HttpObj
                             clientChannel.eventLoop().execute(() -> activateRelay(ctx, f.channel(), decision, host, port)));
                 });
             } else {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx,
-                        configProperties.getTrojanServerHost(), configProperties.getTrojanServerPort()));
-            }
-        });
-    }
-
-    private void directConnectTunnel(RoutingDecision decision, ChannelHandlerContext ctx, String host, int port,
-                                     HttpVersion version) {
-        log.info("[direct][connect] {}:{}", host, port);
-        ChannelFuture future = connectOutbound(host, port, new ChannelInitializer<SocketChannel>() {
-            @Override
-            protected void initChannel(SocketChannel ch) throws Exception {
-                ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-            }
-        });
-        future.addListener((ChannelFuture f) -> {
-            Channel clientChannel = ctx.channel();
-            if (f.isSuccess()) {
-                clientChannel.eventLoop().execute(() -> {
-                    DefaultFullHttpResponse ok = new DefaultFullHttpResponse(version, new HttpResponseStatus(200, "OK"));
-                    ctx.writeAndFlush(ok).addListener((ChannelFuture done) ->
-                            clientChannel.eventLoop().execute(() -> activateRelay(ctx, f.channel(), decision, host, port)));
-                });
-            } else {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx, host, port));
+                clientChannel.eventLoop().execute(() -> onOutboundFailure(ctx, outbound, host, port));
             }
         });
     }

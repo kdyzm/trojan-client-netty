@@ -12,7 +12,7 @@ public class AdminServerInitializerTest {
     @Test
     public void testPipelineContainsCodecAggregatorAndHandler() {
         AdminHttpHandler handler = new AdminHttpHandler(null, null, Runnable::run,
-                null, null, null, null);
+                null, null, null, null, null);
         EmbeddedChannel channel = new EmbeddedChannel(new AdminServerInitializer(handler));
         assertNotNull(channel.pipeline().get(HttpServerCodec.class));
         assertNotNull(channel.pipeline().get(HttpObjectAggregator.class));

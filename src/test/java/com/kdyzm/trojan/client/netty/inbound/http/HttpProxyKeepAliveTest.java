@@ -2,6 +2,7 @@ package com.kdyzm.trojan.client.netty.inbound.http;
 
 import com.kdyzm.trojan.client.netty.geo.GeoData;
 import com.kdyzm.trojan.client.netty.inbound.RelayHandler;
+import com.kdyzm.trojan.client.netty.outbound.OutboundManager;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.routing.RuleCompiler;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
@@ -96,7 +97,7 @@ public class HttpProxyKeepAliveTest {
                     RuleCompiler.compile(Collections.<com.kdyzm.trojan.client.netty.routing.RoutingRule>emptyList()),
                     settings, GeoData.empty());
             HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                    new RuleEngine(() -> table, null), new ConfigProperties(), group, new RelayHandler());
+                    new RuleEngine(() -> table, null), new OutboundManager(new ConfigProperties()), group, new RelayHandler());
             client = new EmbeddedChannel(handler);
 
             String authority = "127.0.0.1:" + origin.port();
@@ -153,7 +154,7 @@ public class HttpProxyKeepAliveTest {
                     RuleCompiler.compile(Collections.<com.kdyzm.trojan.client.netty.routing.RoutingRule>emptyList()),
                     settings, GeoData.empty());
             HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                    new RuleEngine(() -> table, null), new ConfigProperties(), group, new RelayHandler());
+                    new RuleEngine(() -> table, null), new OutboundManager(new ConfigProperties()), group, new RelayHandler());
             client = new EmbeddedChannel(new io.netty.handler.codec.http.HttpRequestDecoder(), new LocalResponseEncoder(), handler,
                     new RelayHandler());
 
@@ -189,7 +190,7 @@ public class HttpProxyKeepAliveTest {
                     settings, GeoData.empty());
             RelayHandler relay = new RelayHandler();
             HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                    new RuleEngine(() -> table, null), new ConfigProperties(), group, relay);
+                    new RuleEngine(() -> table, null), new OutboundManager(new ConfigProperties()), group, relay);
             client = new EmbeddedChannel(new io.netty.handler.codec.http.HttpRequestDecoder(), new LocalResponseEncoder(), handler, relay);
 
             String authority = "127.0.0.1:" + origin.port();
@@ -228,7 +229,7 @@ public class HttpProxyKeepAliveTest {
                     RuleCompiler.compile(Collections.<com.kdyzm.trojan.client.netty.routing.RoutingRule>emptyList()),
                     settings, GeoData.empty());
             HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                    new RuleEngine(() -> table, null), new ConfigProperties(), group, new RelayHandler());
+                    new RuleEngine(() -> table, null), new OutboundManager(new ConfigProperties()), group, new RelayHandler());
             client = new EmbeddedChannel(handler);
 
             String firstAuthority = "127.0.0.1:" + originOne.port();

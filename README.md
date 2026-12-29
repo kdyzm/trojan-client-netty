@@ -133,6 +133,9 @@ docker run --rm -v "$(pwd)/data:/app/data" -p 10808:10808 -p 10809:10809 -p 1081
 |data/geoip.dat / data/geosite.dat / data/geo-meta.properties|GeoIP / GeoSite 数据与元信息，可在配置页手动或定时更新（详见下文《四、网页配置与 Geo 数据》）|
 |data/geo-settings.yml|Geo 下载方式（直连 / 本地 HTTP 代理 / 自定义 HTTP 代理，含可选的代理用户名密码）与定时更新计划（启用开关 + cron），由配置页保存|
 |data/geo-history.jsonl|Geo 更新历史（JSON Lines），最多保留最近 100 条，由配置页展示|
+|data/nodes.yml|节点与订阅记录（手动新增的 VLESS / Hysteria2 节点、订阅来源节点与订阅元信息），原生 Trojan 不写入此文件|
+|data/core/|sing-box 内核目录：`core/<platform>/sing-box(.exe)` 为内核二进制，`core/sing-box/config.json` 为当前节点运行配置，`core/sing-box/sing-box.log` 为内核日志|
+|data/core-settings.yml|内核设置（手动指定的 sing-box 二进制路径）|
 |data/logs/|运行日志|
 
 > 所有相对路径均相对数据目录（默认 `./data`）。旧版根目录散放的文件需要手动迁移，见上文《从旧版（根目录散放）迁移》。
@@ -232,6 +235,7 @@ rules:
 
 - 连接监控：`http://127.0.0.1:10810/`
 - 规则配置：`http://127.0.0.1:10810/config`
+- 代理节点：`http://127.0.0.1:10810/nodes`（多协议节点、订阅导入与内核设置，详见下文《六、多协议节点》）
 - 配置页可编辑规则、模式、final、域名策略，并手动或定时更新 `geoip.dat` / `geosite.dat`。
 - 默认 Geo 源为 `Loyalsoldier/v2ray-rules-dat` 的 GitHub Releases，可在 `config.yml` 中用 `geo.geoip.url` / `geo.geosite.url` 替换为镜像。
 - Geo 页签的“下载设置”可选择下载方式：
@@ -297,3 +301,103 @@ routing:                # 可选；rules.yml 首次生成时的初始值，并�
 - 明细包括内存池（Eden/Survivor/Old/Metaspace 等）、JVM direct/mapped 缓冲区、Netty 缓冲区和操作系统指标（负载、物理内存、swap、文件描述符）。
 - 数据仅在内存中，JVM 重启后重新统计；不支持的平台指标显示为「—」。
 - 只读接口：`GET /api/jvm/summary`、`GET /api/jvm/series?window=5m|15m|30m|1h`。
+
+## 六、多协议节点（VLESS / Hysteria2 / 订阅）
+
+除原有的原生 Trojan 外，新增页面 `/nodes`（`http://127.0.0.1:10810/nodes`）用于管理自定义节点与订阅，支持手动新增/编辑/删除/切换当前节点、订阅预览与导入、订阅立即更新与删除、sing-box 内核设置。
+
+### 1.支持的节点协议
+
+|协议|出站方式|说明|
+|---|---|---|
+|原生 Trojan|Netty/TLS 原生实现|仍由 `config.yml` 的 `trojan.server.host` / `trojan.server.port` / `trojan.password` 配置，页面中固定显示为 `native-trojan`（标记“原生”），**不写入 `nodes.yml`、不经过 sing-box、不可通过节点 API/页面编辑或删除**，升级后行为不变|
+|VLESS（手动新增 / 订阅导入）|内置 sing-box|支持 `tcp`/`ws` 传输、`tls`/`reality`/`none` 安全方式、`xtls-rprx-vision` Flow、SNI、Fingerprint、Reality PublicKey/ShortId、WS Path/Host、ALPN、允许自签证书|
+|Hysteria2（手动新增 / 订阅导入）|内置 sing-box|支持 SNI、允许自签证书、Obfs（如 salamander）、上下行 Mbps、端口跳跃、pinSHA256、ALPN|
+|Trojan（手动新增 / 订阅导入）|内置 sing-box|订阅中的 `trojan://` 链接或页面手动新增的 Trojan 节点经 sing-box 出站；与原生 Trojan 节点是两条独立链路|
+
+- 未配置 `nodes.yml` 或 `activeNodeId` 缺失/无效时，当前节点默认回退为 `native-trojan`，行为与升级前完全一致。
+- 当前为 sing-box 节点时，`PROXY` 流量会交给本机 sing-box 的临时 SOCKS5 入站（自动分配空闲本地端口）；`DIRECT`/`BLOCK` 仍由规则引擎处理，直连不经过内核。
+- 切换当前节点或订阅刷新导致当前 sing-box 节点变化时会重启内核：新连接使用新节点，旧 sing-box 实例上的已有连接会短暂中断；启动/切换失败时保持旧出站、旧 `activeNodeId` 与旧内核不变，并在页面/接口返回具体错误。内核异常退出后不会自动无限重启，可在页面“重试启动”。
+
+### 2.data/nodes.yml
+
+节点与订阅记录统一保存在 `data/nodes.yml`（相对路径以数据目录为基准）：
+
+```yaml
+version: 1
+activeNodeId: native-trojan   # 当前节点 id；默认 native-trojan
+nodes:
+  - id: "0f8fad5b-d9cb-469f-a165-70867728950e"
+    name: "JP-Reality-01"
+    protocol: VLESS
+    server: "jp.example.com"
+    port: 443
+    source: SUBSCRIPTION       # MANUAL | SUBSCRIPTION
+    subscriptionId: "sub-xxx"  # 手动节点为空
+    sourceKey: "sha256:..."    # 订阅内稳定标识（由连接身份字段计算，与名称无关）
+    vless:
+      uuid: "..."
+      flow: "xtls-rprx-vision"
+      transport: "tcp"
+      security: "reality"
+      sni: "www.microsoft.com"
+      fingerprint: "chrome"
+      publicKey: "..."
+      shortId: "..."
+subscriptions:
+  - id: "sub-xxx"
+    name: "机场订阅 A"
+    url: "https://..."         # 完整链接含 token，仅保存在服务端
+    updatedAt: 1798504771000
+```
+
+- 文件写入使用临时文件 + 原子移动；文件损坏时记录告警并回退，不阻断代理启动，也不会自动覆盖损坏文件直到下一次成功保存。
+- 原生 Trojan 不写入 `nodes`，由接口/页面按 `config.yml` 虚拟合成返回（不返回密码明文）。
+- 节点密码、UUID、订阅 URL token 会出现在 `nodes.yml` 中，请像 `config.yml` 一样保护数据目录。
+
+### 3.订阅导入与刷新
+
+- 订阅内容支持纯文本多行分享链接（`vless://`、`hysteria2://` / `hy2://`、`trojan://`）或整段 Base64（标准/URL-safe、可缺 `=` padding），忽略空行与 `#` 注释；无法识别的协议（如 `vmess://`）或含未知连接参数的条目归入“不可解析”并跳过，不影响其它行，原因会列在导入预览中。
+- 订阅链接仅允许 `http` / `https`，响应大小上限 5 MB；拉取复用“Geo 下载设置”的下载方式（直连 / 本地 HTTP 代理 / 自定义 HTTP 代理），失败原因不回显完整 URL。
+- 导入流程：`导入订阅` 弹框输入名称（可选）与链接 → `拉取并解析` 预览（统计行、协议分组、可勾选节点默认全选、不可解析列表）→ `导入 N 个节点`。
+  - `replaceExisting=false`（默认，合并模式）：按 `sourceKey` 更新已存在节点、追加新节点，未选中的旧节点保留；
+  - `replaceExisting=true`（覆盖模式）：用本次所选节点替换该订阅原有全部节点，未选中的旧节点被删除；
+  - 同一 URL 再次导入会复用已有订阅记录与名称；节点重名自动追加 ` #2`、` #3` 后缀。
+- **订阅为权威来源**：`订阅管理` 中 `立即更新` 会重新拉取并按 `sourceKey` 全量对账——更新已有节点字段、新增新节点、移除订阅中已不存在的节点。手动编辑订阅节点的连接字段在下次更新后会被覆盖；单独删除订阅节点后，下次更新会按订阅重新出现；需要长期保留的自定义节点请新建“手动”节点。当前激活节点被刷新移除时回退到原生 Trojan 并提示 `activeFallback`；当前节点字段变化但重启内核失败时，旧节点数据与旧内核保持不变并返回错误。
+- 删除订阅（需在页面二次确认）会同时删除该订阅下已导入的所有节点；若当前节点属于该订阅，先切回原生 Trojan 再删除。
+- 订阅 URL 仅保存在服务端，接口与页面只返回脱敏后的 `maskedUrl`（保留协议、主机以及路径/查询串前 6 后 4 个字符，其余以 `***` 代替）；刷新时使用服务端保存的完整 URL，前端无需回传。
+
+### 4.sing-box 内核
+
+- 支持的平台：`windows` / `linux` / `darwin` × `amd64` / `arm64`（如 `windows-amd64`、`linux-arm64`、`darwin-arm64`），二进制文件名 Windows 为 `sing-box.exe`，其余为 `sing-box`。
+- 内核查找顺序（页面“内核设置”可查看与修改）：
+  1. 手动指定的二进制路径（保存于 `data/core-settings.yml`，支持绝对路径或相对数据目录路径；文件不存在或不可执行时自动忽略并继续后续查找）；
+  2. `data/core/<platform>/sing-box`（Unix）或 `data/core/<platform>/sing-box.exe`（Windows）；
+  3. 自动下载：从固定版本 **sing-box 1.14.12** 的官方 GitHub Releases 下载当前平台发行包（Windows 为 `.zip`，Linux/macOS 为 `.tar.gz`），校验内置 SHA-256 后解压安装到 `data/core/<platform>/` 并设置可执行权限。下载复用 Geo 下载的代理设置，文件较大可能耗时，页面已提示风险。
+- 配置写入 `data/core/sing-box/config.json`（包含当前节点凭据，请保护数据目录），内核日志写入 `data/core/sing-box/sing-box.log`（超过 5 MB 启动前截断）。启动就绪默认超时约 8 秒。
+- 内核设置弹框显示 `state`（`NOT_REQUIRED` / `STOPPED` / `STARTING` / `RUNNING` / `FAILED`）、`platform`、`binaryPath`、`version`、`localPort`、`error`，并提供“保存路径”“下载当前平台内核”“重试启动”。原生 Trojan 节点下 `STOPPED` 不视为异常；`FAILED` 仍会提示。
+- 当前平台不支持或内核下载/启动失败时，原生 Trojan、SOCKS5/HTTP 入口、规则路由与监控仍正常工作；访问 sing-box 节点的 `PROXY` 连接会返回明确失败原因。
+
+### 5.接口概览（`/api/nodes*`）
+
+管理接口复用 `monitor.host` / `monitor.port`（默认仅 `127.0.0.1`），GET 校验 `Host` 防 DNS rebinding，写请求需带 `X-Routing-Admin: 1` 且同源；无账号认证，请勿暴露到不可信网络。
+
+|方法|路径|说明|
+|---|---|---|
+|GET|`/nodes`|返回 `nodes.html` 页面|
+|GET|`/api/nodes`|节点目录：`{activeNodeId, nodes:[...], subscriptions:[{id,name,maskedUrl,nodeCount,updatedAt,lastError}], core:{state,platform,binaryPath,version,error,localPort}}`|
+|POST|`/api/nodes`|新增手动节点（`{name,protocol,server,port,fields:{...}}`）；协议校验失败返回 400|
+|PUT|`/api/nodes/{id}`|编辑手动/订阅节点（原生节点返回 400）；涉及当前节点时事务式切换|
+|DELETE|`/api/nodes/{id}`|删除节点（原生节点 400；当前 sing-box 节点 409，需先切换当前节点）|
+|POST|`/api/nodes/active`|切换当前节点 `{id}`；失败保持原出站与 `activeNodeId`|
+|POST|`/api/nodes/subscriptions/preview`|预览订阅 `{url}` → `{total,supported,groups,nodes,unsupported}`|
+|POST|`/api/nodes/subscriptions`|导入订阅 `{name,url,nodeKeys,replaceExisting[,subscriptionId]}` → `{importedCount,subscriptionId}`|
+|POST|`/api/nodes/subscriptions/{id}/refresh`|立即更新订阅 → `{added,updated,removed,activeFallback}`|
+|DELETE|`/api/nodes/subscriptions/{id}`|删除订阅及其节点|
+|GET|`/api/nodes/core`|查询内核状态|
+|POST|`/api/nodes/core/install`|`{mode:"path",path:"..."}` 保存手动内核路径，或 `{mode:"download"}` 下载当前平台内核|
+|POST|`/api/nodes/core/retry`|当前节点为 sing-box 节点时重试启动/切换内核|
+
+- 所有节点/订阅/内核操作在独立单线程执行器上串行执行，不阻塞 Netty event loop；队列满或服务关闭时返回 503。
+- 页面所有不可信文本（节点名称、订阅名称、服务端错误等）均通过 `textContent` 渲染；前端不显示也不回显完整订阅 URL。
+- 排查内核配置可执行：`data/core/<platform>/sing-box check -c data/core/sing-box/config.json`（Windows 为 `sing-box.exe`）。

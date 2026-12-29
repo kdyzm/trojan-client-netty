@@ -3,6 +3,7 @@ package com.kdyzm.trojan.client.netty.inbound.http;
 import com.kdyzm.trojan.client.netty.geo.GeoData;
 import com.kdyzm.trojan.client.netty.inbound.RelayHandler;
 import com.kdyzm.trojan.client.netty.models.HostPort;
+import com.kdyzm.trojan.client.netty.outbound.OutboundManager;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.routing.RoutingSettings;
 import com.kdyzm.trojan.client.netty.routing.RoutingTable;
@@ -70,7 +71,7 @@ public class HttpProxyInboundHandlerTest {
                 GeoData.empty()), null);
         RelayHandler relay = new RelayHandler();
         HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                engine, new ConfigProperties(), null, relay);
+                engine, new OutboundManager(new ConfigProperties()), null, relay);
         EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
         try {
             DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
@@ -98,7 +99,7 @@ public class HttpProxyInboundHandlerTest {
         RuleEngine engine = new RuleEngine(() -> table, null);
         RelayHandler relay = new RelayHandler();
         HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                engine, new ConfigProperties(), null, relay);
+                engine, new OutboundManager(new ConfigProperties()), null, relay);
         EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
         try {
             channel.writeInbound(new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,
@@ -124,7 +125,7 @@ public class HttpProxyInboundHandlerTest {
         RuleEngine engine = new RuleEngine(() -> table, null);
         RelayHandler relay = new RelayHandler();
         HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                engine, new ConfigProperties(), null, relay);
+                engine, new OutboundManager(new ConfigProperties()), null, relay);
         EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
         try {
             //没有 Host 头，只能从 absolute-form 请求行取目标
@@ -150,7 +151,7 @@ public class HttpProxyInboundHandlerTest {
         RuleEngine engine = new RuleEngine(() -> table, null);
         RelayHandler relay = new RelayHandler();
         HttpProxyInboundHandler handler = new HttpProxyInboundHandler(
-                engine, new ConfigProperties(), null, relay);
+                engine, new OutboundManager(new ConfigProperties()), null, relay);
         EmbeddedChannel channel = new EmbeddedChannel(handler, relay);
         try {
             DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1,

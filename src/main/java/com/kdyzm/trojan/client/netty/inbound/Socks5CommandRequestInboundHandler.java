@@ -1,23 +1,20 @@
 package com.kdyzm.trojan.client.netty.inbound;
 
-import com.kdyzm.trojan.client.netty.encoder.TrojanRequestEncoder;
 import com.kdyzm.trojan.client.netty.monitor.ConnectionTrafficHandler;
 import com.kdyzm.trojan.client.netty.monitor.TrafficCounter;
+import com.kdyzm.trojan.client.netty.outbound.Outbound;
+import com.kdyzm.trojan.client.netty.outbound.OutboundRequest;
+import com.kdyzm.trojan.client.netty.outbound.OutboundRouter;
 import com.kdyzm.trojan.client.netty.routing.RoutingDecision;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
-import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
-import com.kdyzm.trojan.client.netty.util.SslUtil;
-import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.*;
-import io.netty.channel.socket.SocketChannel;
-import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.socksx.v5.*;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * SOCKS5 CONNECT 命令处理：经 RuleEngine 异步决策后建立出站连接。
+ * SOCKS5 CONNECT 命令处理：经 RuleEngine 异步决策后通过 Outbound 策略建立出站连接。
  * 收敛后的线程模型（Phase 2）：客户端 pipeline 增删与 relay 激活全部经由
  * 客户端 channel 的 eventLoop 串行执行，杜绝跨线程 pipeline 竞态。
  *
@@ -28,16 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 @AllArgsConstructor
 public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHandler<DefaultSocks5CommandRequest> {
 
-    /**
-     * 出站连接超时时间，与 http 代理路径保持一致
-     */
-    private static final int CONNECT_TIMEOUT_MILLIS = 2000;
-
     private EventLoopGroup eventExecutors;
 
     private RuleEngine ruleEngine;
 
-    private ConfigProperties configProperties;
+    private OutboundRouter outboundRouter;
 
     private RelayHandler relayHandler;
 
@@ -87,16 +79,36 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
             return;
         }
         log.debug("准备连接目标服务器，ip={},port={}", msg.dstAddr(), msg.dstPort());
-        Bootstrap bootstrap = new Bootstrap();
-        bootstrap = bootstrap.group(eventExecutors)
-                .channel(NioSocketChannel.class)
-                .option(ChannelOption.TCP_NODELAY, true)
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS);
-        if (decision == RoutingDecision.PROXY) {
-            proxyConnect(ctx, msg, socks5AddressType, bootstrap, decision);
+        connectOutbound(ctx, msg, socks5AddressType, decision);
+    }
+
+    /**
+     * 按路由决策选择出站策略并发起连接；成功/失败处理回跳客户端 eventLoop 执行。
+     */
+    private void connectOutbound(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
+                                 Socks5AddressType socks5AddressType, RoutingDecision decision) {
+        boolean proxy = decision == RoutingDecision.PROXY;
+        if (proxy) {
+            log.info("[proxy][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
         } else {
-            directConnect(ctx, msg, socks5AddressType, bootstrap, decision);
+            log.info("[direct][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
         }
+        Outbound outbound = proxy ? outboundRouter.proxy() : outboundRouter.direct();
+        ChannelFuture future = outbound.connect(new OutboundRequest(msg.dstAddr(), msg.dstPort(),
+                eventExecutors, ctx.channel(), null));
+        future.addListener((ChannelFuture f) -> {
+            Channel clientChannel = ctx.channel();
+            String target = msg.dstAddr();
+            int port = msg.dstPort();
+            if (f.isSuccess()) {
+                //所有对客户端 pipeline 的操作调度到客户端 eventLoop，与原 IO 事件串行
+                clientChannel.eventLoop().execute(() ->
+                        onConnectSuccess(ctx, f.channel(), socks5AddressType, decision, target, port));
+            } else {
+                clientChannel.eventLoop().execute(() ->
+                        onOutboundFailure(ctx, socks5AddressType, outbound, target, port));
+            }
+        });
     }
 
     /**
@@ -127,59 +139,20 @@ public class Socks5CommandRequestInboundHandler extends SimpleChannelInboundHand
     private void onConnectFailure(ChannelHandlerContext ctx, Socks5AddressType socks5AddressType,
                                   String target, int port) {
         log.error("连接目标服务器失败,address={},port={}", target, port);
+        writeConnectFailure(ctx);
+    }
+
+    /**
+     * 出站连接失败：日志使用 outbound.label()，不输出 Trojan 密码等敏感信息
+     */
+    private void onOutboundFailure(ChannelHandlerContext ctx, Socks5AddressType socks5AddressType,
+                                   Outbound outbound, String target, int port) {
+        log.error("连接目标服务器失败,outbound={},address={},port={}", outbound.label(), target, port);
+        writeConnectFailure(ctx);
+    }
+
+    private void writeConnectFailure(ChannelHandlerContext ctx) {
         DefaultSocks5CommandResponse commandResponse = new DefaultSocks5CommandResponse(Socks5CommandStatus.FAILURE, Socks5AddressType.IPv4);
         ctx.writeAndFlush(commandResponse);
-    }
-
-    private void directConnect(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
-                               Socks5AddressType socks5AddressType, Bootstrap bootstrap, RoutingDecision decision) {
-        log.info("[direct][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
-        bootstrap.handler(new ChannelInitializer<SocketChannel>() {
-            @Override
-            protected void initChannel(SocketChannel ch) throws Exception {
-                //出站侧固定装配：数据回写客户端，断开级联关闭——全部在出站 channel 的 eventLoop 上完成
-                ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-            }
-        });
-        ChannelFuture future = bootstrap.connect(msg.dstAddr(), msg.dstPort());
-        future.addListener((ChannelFuture f) -> {
-            Channel clientChannel = ctx.channel();
-            if (f.isSuccess()) {
-                //所有对客户端 pipeline 的操作调度到客户端 eventLoop，与原 IO 事件串行
-                clientChannel.eventLoop().execute(() ->
-                        onConnectSuccess(ctx, f.channel(), socks5AddressType, decision, msg.dstAddr(), msg.dstPort()));
-            } else {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx, socks5AddressType, msg.dstAddr(), msg.dstPort()));
-            }
-        });
-    }
-
-    private void proxyConnect(ChannelHandlerContext ctx, DefaultSocks5CommandRequest msg,
-                              Socks5AddressType socks5AddressType, Bootstrap bootstrap, RoutingDecision decision) {
-        log.info("[proxy][socks5] {}:{}", msg.dstAddr(), msg.dstPort());
-        bootstrap.handler(new ChannelInitializer<SocketChannel>() {
-            @Override
-            protected void initChannel(SocketChannel ch) throws Exception {
-                ch.pipeline().addLast(SslUtil.getContext().newHandler(ch.alloc()));
-                ch.pipeline().addLast(new TrojanRequestEncoder(
-                        configProperties.getTrojanPassword(),
-                        socks5AddressType.byteValue(),
-                        msg.dstAddr(),
-                        msg.dstPort()));
-                //出站侧固定装配：服务端数据回写客户端
-                ch.pipeline().addLast(new RelayHandler(ctx.channel()));
-            }
-        });
-        ChannelFuture future = bootstrap.connect(configProperties.getTrojanServerHost(), configProperties.getTrojanServerPort());
-        future.addListener((ChannelFuture f) -> {
-            Channel clientChannel = ctx.channel();
-            if (f.isSuccess()) {
-                clientChannel.eventLoop().execute(() ->
-                        onConnectSuccess(ctx, f.channel(), socks5AddressType, decision, msg.dstAddr(), msg.dstPort()));
-            } else {
-                clientChannel.eventLoop().execute(() -> onConnectFailure(ctx, socks5AddressType,
-                        configProperties.getTrojanServerHost(), configProperties.getTrojanServerPort()));
-            }
-        });
     }
 }

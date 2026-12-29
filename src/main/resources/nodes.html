@@ -1,0 +1,2437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>trojan-client 代理节点</title>
+<style>
+  :root {
+    --paper: #f6f3ec;
+    --ink: #171512;
+    --muted: #6f675a;
+    --rule: #d8d2c4;
+    --rule-soft: #e2dccd;
+    --accent: #b23a2b;
+    --olive: #4b5d52;
+    --serif: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+    --sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: Consolas, "SFMono-Regular", "JetBrains Mono", "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--paper); scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.modal-open { overflow: hidden; }
+  .shell { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+  header.site { border-bottom: 2px solid var(--ink); }
+  .masthead {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 24px; padding: 20px 0 14px;
+  }
+  .kicker {
+    font-size: 10px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 400; font-size: 32px;
+    line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 0;
+  }
+  .head-meta { display: flex; align-items: baseline; gap: 22px; padding-bottom: 2px; flex-wrap: wrap; }
+  .nav-link {
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink); text-decoration: none;
+    border-bottom: 1px solid var(--ink); padding-bottom: 2px;
+    white-space: nowrap;
+  }
+  .nav-link:hover { color: var(--accent); border-color: var(--accent); }
+  .nav-link.active, .nav-link[aria-current="page"] {
+    color: var(--accent); border-color: var(--accent); border-bottom-width: 2px;
+  }
+  main { padding: 22px 0 56px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
+  .banner {
+    display: none; padding: 10px 12px; margin: 0 0 14px;
+    border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .06);
+    font-size: 13px; overflow-wrap: anywhere;
+  }
+  .banner.error { border-left-color: var(--accent); background: rgba(178, 58, 43, .07); }
+
+  .current-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+    padding: 12px 2px;
+  }
+  .current-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    border: 1px solid var(--muted); flex: 0 0 auto;
+  }
+  .current-dot.active { background: var(--olive); border-color: var(--olive); }
+  .current-label {
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .current-name { font-family: var(--serif); font-size: 20px; font-weight: 400; line-height: 1.2; }
+  .current-server { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .current-outbound { margin-left: auto; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+  .outbound-label {
+    color: var(--muted); font-family: var(--sans); font-size: 10px;
+    letter-spacing: .12em; text-transform: uppercase; margin-right: 4px;
+  }
+
+  .core-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin: 12px 0 0;
+    border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .06);
+    font-size: 12px;
+  }
+  .core-bar.warn { border-left-color: var(--accent); background: rgba(178, 58, 43, .08); }
+  .core-bar.info { border-left-color: var(--rule); background: rgba(23, 21, 18, .035); }
+  .core-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  .core-title { font-family: var(--serif); font-size: 15px; font-weight: 400; color: var(--ink); }
+  .core-bar.warn .core-title { color: var(--accent); }
+  .core-detail { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .core-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .core-bar .btn { padding: 6px 10px; font-size: 10px; }
+
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 16px; margin: 18px 0 14px; flex-wrap: wrap;
+  }
+  .toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .search-input {
+    width: 220px; max-width: 100%; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 12px; padding: 8px 10px;
+    border-radius: 0;
+  }
+  .search-input:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--rule);
+  }
+  .filters { display: flex; flex-wrap: wrap; border: 1px solid var(--ink); }
+  .filter-btn {
+    appearance: none; border: 0; border-right: 1px solid var(--rule);
+    background: transparent; color: var(--muted); font-family: var(--sans);
+    font-size: 11px; letter-spacing: .06em; padding: 8px 10px; cursor: pointer;
+    white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .filter-btn:last-child { border-right: 0; }
+  .filter-btn:hover { color: var(--ink); }
+  .filter-btn.active { background: var(--ink); color: var(--paper); }
+  .filter-btn .count { font-family: var(--mono); font-size: 10px; opacity: .75; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .btn {
+    appearance: none; border: 1px solid var(--ink); background: transparent;
+    color: var(--ink); font-family: var(--sans); font-size: 11px;
+    letter-spacing: .1em; text-transform: uppercase;
+    padding: 9px 14px; cursor: pointer; border-radius: 0;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--ink); border-color: var(--ink); }
+  .btn.danger { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .table-wrap { overflow-x: auto; }
+  .node-table {
+    width: 100%; min-width: 920px; border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .node-table th {
+    font-size: 10px; font-weight: 400; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--muted); text-align: left;
+    padding: 8px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap;
+  }
+  .node-table td {
+    padding: 9px 8px; border-bottom: 1px solid var(--rule-soft);
+    vertical-align: middle;
+  }
+  .node-table tbody tr:hover td { background: rgba(178, 58, 43, .035); }
+  .node-table .col-current { width: 44px; text-align: center; }
+  .node-table .col-name { min-width: 150px; max-width: 250px; }
+  .node-table .col-summary { min-width: 140px; }
+  .node-table .col-source { min-width: 100px; max-width: 180px; }
+  .node-table .col-ops { min-width: 170px; }
+  .row-dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    border: 1px solid var(--rule); vertical-align: middle;
+  }
+  .row-dot.active { background: var(--olive); border-color: var(--olive); }
+  .node-name { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+  .node-server { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .node-summary { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .node-source { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .proto-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .proto-badge {
+    display: inline-block; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .08em; text-transform: uppercase; padding: 2px 6px;
+    border: 1px solid currentColor; line-height: 1.4; white-space: nowrap;
+  }
+  .proto-trojan { color: var(--accent); }
+  .proto-vless { color: var(--olive); }
+  .proto-hysteria2 { color: #8a6b3d; }
+  .native-tag {
+    font-family: var(--mono); font-size: 9px; letter-spacing: .1em;
+    color: var(--muted); border: 1px solid var(--rule); padding: 1px 4px;
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .ops-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row-btn {
+    appearance: none; border: 0; background: transparent; padding: 2px 0;
+    font-family: var(--sans); font-size: 11px; letter-spacing: .04em;
+    color: var(--ink); border-bottom: 1px solid var(--rule); cursor: pointer;
+    white-space: nowrap;
+  }
+  .row-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .row-btn.danger { color: var(--muted); }
+  .row-btn.danger:hover { color: var(--accent); }
+  .current-flag {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--olive); white-space: nowrap;
+  }
+  .managed-note { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .empty-row td { padding: 28px 8px; text-align: center; color: var(--muted); font-size: 12px; }
+  .empty-note {
+    padding: 26px 8px 32px; text-align: center; border-bottom: 1px solid var(--ink);
+  }
+  .empty-note b { display: block; font-family: var(--serif); font-size: 22px; font-weight: 400; }
+  .empty-note span { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+  .node-dialog, .delete-dialog, .sub-dialog, .core-dialog {
+    width: min(760px, 96vw); max-height: 92vh; padding: 0;
+    border: 2px solid var(--ink); background: var(--paper); color: var(--ink);
+    border-radius: 0; overflow: hidden;
+  }
+  .delete-dialog { width: min(460px, 94vw); }
+  .sub-dialog { width: min(860px, 96vw); }
+  .core-dialog { width: min(720px, 96vw); }
+  .node-dialog::backdrop, .delete-dialog::backdrop,
+  .sub-dialog::backdrop, .core-dialog::backdrop { background: rgba(23, 21, 18, .55); }
+  .node-inner, .delete-inner, .sub-inner, .core-inner {
+    display: flex; flex-direction: column; max-height: 92vh; margin: 0;
+  }
+  .node-head {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; padding: 12px 20px; border-bottom: 2px solid var(--ink); flex: 0 0 auto;
+  }
+  .node-title { font-family: var(--serif); font-size: 22px; font-weight: 400; line-height: 1.2; margin-top: 2px; }
+  .modal-close {
+    appearance: none; border: 0; background: transparent;
+    font-family: var(--mono); font-size: 22px; line-height: 1;
+    color: var(--muted); cursor: pointer; padding: 4px 8px;
+  }
+  .modal-close:hover { color: var(--accent); }
+  .node-body { padding: 16px 20px 18px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .node-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; border-top: 2px solid var(--ink); padding: 12px 20px;
+    flex: 0 0 auto; flex-wrap: wrap;
+  }
+  .node-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .modal-state { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .source-hint {
+    border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .08);
+    padding: 9px 11px; font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere;
+  }
+  .modal-error {
+    border-left: 3px solid var(--accent); background: rgba(178, 58, 43, .08);
+    padding: 9px 11px; font-size: 12px; margin-bottom: 12px;
+    color: var(--accent); overflow-wrap: anywhere;
+  }
+  .proto-seg { display: inline-flex; border: 1px solid var(--ink); margin-bottom: 16px; }
+  .proto-seg button {
+    appearance: none; border: 0; border-right: 1px solid var(--rule);
+    background: transparent; color: var(--muted); font-family: var(--mono);
+    font-size: 11px; letter-spacing: .06em; padding: 7px 16px; cursor: pointer;
+    white-space: nowrap;
+  }
+  .proto-seg button:last-child { border-right: 0; }
+  .proto-seg button:hover { color: var(--ink); }
+  .proto-seg button.active { background: var(--ink); color: var(--paper); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .proto-group { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .field { min-width: 0; }
+  .field label {
+    display: block; font-size: 10px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+  }
+  .field input, .field select {
+    width: 100%; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 12px;
+    padding: 8px; border-radius: 0;
+  }
+  .field input:focus, .field select:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+    border-color: var(--rule); box-shadow: none;
+  }
+  .field input::placeholder { color: var(--muted); opacity: .7; }
+  .check-field {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+    color: var(--ink); padding-top: 22px; min-width: 0;
+  }
+  .check-field input { accent-color: var(--accent); }
+  .delete-target {
+    font-family: var(--mono); font-size: 12px; color: var(--accent);
+    border-left: 2px solid var(--accent); padding-left: 9px;
+    margin: 8px 0 10px; overflow-wrap: anywhere;
+  }
+  .hint { font-size: 12px; color: var(--muted); }
+  .modal-notice {
+    border-left: 3px solid var(--olive); background: rgba(75, 93, 82, .08);
+    padding: 9px 11px; font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere;
+  }
+  .modal-notice.warn {
+    border-left-color: var(--accent); background: rgba(178, 58, 43, .08);
+    color: var(--accent);
+  }
+  .form-stack { display: flex; flex-direction: column; gap: 12px; }
+  .url-row { display: flex; gap: 8px; align-items: stretch; }
+  .url-row input { flex: 1 1 auto; min-width: 0; }
+  .url-row .btn { flex: 0 0 auto; }
+  .preview-section { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .preview-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .preview-stats { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .preview-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .group-chip {
+    display: inline-block; font-family: var(--mono); font-size: 10px;
+    color: var(--muted); border: 1px solid var(--rule); padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .preview-tools {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-top: 12px;
+  }
+  .select-all {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--ink); cursor: pointer;
+  }
+  .select-all input { accent-color: var(--accent); margin: 0; }
+  .preview-nodes {
+    border: 1px solid var(--rule); margin-top: 8px;
+    max-height: 260px; overflow-y: auto;
+  }
+  .preview-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 10px; align-items: center; padding: 8px 10px;
+    border-bottom: 1px solid var(--rule-soft); cursor: pointer;
+  }
+  .preview-row:last-child { border-bottom: 0; }
+  .preview-row:hover { background: rgba(178, 58, 43, .035); }
+  .preview-row input { accent-color: var(--accent); margin: 0; }
+  .preview-row-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .preview-row-name { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .preview-row-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .preview-unsupported { margin-top: 12px; border: 1px solid var(--rule); background: rgba(23, 21, 18, .025); }
+  .preview-unsupported summary { cursor: pointer; padding: 8px 10px; font-size: 12px; color: var(--accent); }
+  .preview-unsupported ul { list-style: none; margin: 0; padding: 0 10px 8px; }
+  .preview-unsupported li {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    padding: 4px 0; border-top: 1px solid var(--rule-soft); overflow-wrap: anywhere;
+  }
+  .preview-empty { margin: 0; padding: 14px 4px; }
+  .sub-manage-list { border-top: 1px solid var(--ink); }
+  .sub-item {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 14px; padding: 12px 2px; border-bottom: 1px solid var(--rule-soft); flex-wrap: wrap;
+  }
+  .sub-main { min-width: 0; flex: 1 1 280px; display: flex; flex-direction: column; gap: 3px; }
+  .sub-name { font-family: var(--serif); font-size: 18px; font-weight: 400; line-height: 1.25; overflow-wrap: anywhere; }
+  .sub-url { font-family: var(--mono); font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
+  .sub-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .sub-error { font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
+  .sub-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
+  .sub-actions .btn { padding: 6px 10px; font-size: 10px; }
+  .sub-empty { padding: 28px 8px; text-align: center; color: var(--muted); font-size: 12px; border-top: 1px solid var(--ink); }
+  .sub-empty b { display: block; font-family: var(--serif); font-size: 20px; font-weight: 400; color: var(--ink); margin-bottom: 4px; }
+  .core-grid { border: 1px solid var(--rule); }
+  .core-row {
+    display: grid; grid-template-columns: 110px minmax(0, 1fr);
+    gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--rule-soft);
+  }
+  .core-row:last-child { border-bottom: 0; }
+  .core-label {
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); padding-top: 2px;
+  }
+  .core-value { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .core-value.error { color: var(--accent); }
+  .core-download-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .core-warn {
+    border-left: 3px solid var(--accent); background: rgba(178, 58, 43, .07);
+    padding: 9px 11px; font-size: 12px; margin-top: 10px; overflow-wrap: anywhere;
+  }
+
+  .btn:focus-visible, .filter-btn:focus-visible, .nav-link:focus-visible,
+  .row-btn:focus-visible, .modal-close:focus-visible,
+  .proto-seg button:focus-visible, .field input:focus-visible,
+  .field select:focus-visible, .search-input:focus-visible,
+  .select-all input:focus-visible, .preview-row input:focus-visible {
+    outline: 2px solid var(--ink); outline-offset: 3px;
+  }
+  @media (max-width: 900px) {
+    .shell { padding: 0 18px; }
+    .masthead { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .head-meta { width: 100%; justify-content: flex-start; gap: 16px; }
+    h1 { font-size: 28px; }
+    .current-outbound { margin-left: 0; }
+  }
+  @media (max-width: 640px) {
+    .toolbar { align-items: stretch; flex-direction: column; }
+    .toolbar-left { width: 100%; }
+    .search-input { width: 100%; }
+    .filters { width: 100%; }
+    .filter-btn { flex: 1 1 auto; justify-content: center; }
+    .actions { width: 100%; }
+    .actions .btn { flex: 1; text-align: center; }
+    .form-grid { grid-template-columns: 1fr; }
+    .check-field { padding-top: 0; }
+    .node-dialog, .delete-dialog, .sub-dialog, .core-dialog { width: 96vw; }
+    .node-head { padding: 10px 14px; }
+    .node-body { padding: 14px 14px 16px; }
+    .node-foot { padding: 10px 14px; align-items: stretch; flex-direction: column; }
+    .node-buttons { justify-content: flex-end; }
+    .url-row { flex-direction: column; }
+    .url-row .btn { width: 100%; }
+    .core-row { grid-template-columns: 1fr; gap: 2px; }
+    .sub-actions { width: 100%; }
+    .sub-actions .btn { flex: 1; text-align: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="shell masthead">
+    <div>
+      <div class="kicker">Trojan Client / Profiles</div>
+      <h1>代理节点</h1>
+    </div>
+    <nav class="head-meta" aria-label="页面导航">
+      <a class="nav-link" href="/">连接监控</a>
+      <a class="nav-link" href="/config">规则配置</a>
+      <a class="nav-link active" href="/nodes" aria-current="page">代理节点</a>
+    </nav>
+  </div>
+</header>
+
+<main class="shell">
+  <div id="banner" class="banner" role="status" style="display:none"></div>
+
+  <section id="nodeCurrent" class="current-bar" aria-label="当前生效节点">
+    <span class="current-dot active" aria-hidden="true"></span>
+    <span class="current-label">当前生效</span>
+    <span id="currentProtocol" class="proto-cell"></span>
+    <strong id="currentName" class="current-name">—</strong>
+    <span id="currentServer" class="current-server">—</span>
+    <span class="current-outbound"><span class="outbound-label">出站</span> <span id="currentOutbound">—</span></span>
+  </section>
+
+  <div id="coreStatus" class="core-bar" role="status" style="display:none"></div>
+
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <input id="nodeSearch" class="search-input" type="search" placeholder="搜索名称或服务器" aria-label="搜索节点名称或服务器" autocomplete="off" spellcheck="false">
+      <div class="filters" id="nodeFilters" role="group" aria-label="协议筛选">
+        <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">0</span></button>
+        <button type="button" class="filter-btn" data-filter="native" aria-pressed="false">原生 Trojan <span class="count" data-count="native">0</span></button>
+        <button type="button" class="filter-btn" data-filter="TROJAN" aria-pressed="false">Trojan <span class="count" data-count="TROJAN">0</span></button>
+        <button type="button" class="filter-btn" data-filter="VLESS" aria-pressed="false">VLESS <span class="count" data-count="VLESS">0</span></button>
+        <button type="button" class="filter-btn" data-filter="HYSTERIA2" aria-pressed="false">Hysteria2 <span class="count" data-count="HYSTERIA2">0</span></button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="openSubscriptionManage" type="button">订阅管理</button>
+      <button class="btn" id="openSubscriptionImport" type="button">导入订阅</button>
+      <button class="btn" id="openCoreSettings" type="button">内核设置</button>
+      <button class="btn primary" id="addNode" type="button">＋ 新增节点</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="node-table">
+      <thead>
+        <tr>
+          <th class="col-current" scope="col">当前</th>
+          <th scope="col">名称</th>
+          <th scope="col">协议</th>
+          <th scope="col">服务器</th>
+          <th scope="col">传输 / 安全</th>
+          <th scope="col">来源</th>
+          <th scope="col">操作</th>
+        </tr>
+      </thead>
+      <tbody id="nodeRows"></tbody>
+    </table>
+  </div>
+  <div id="nodeEmpty" class="empty-note" hidden>
+    <b>尚未添加自定义节点</b>
+    <span>可导入订阅或新增 VLESS / Hysteria2 节点；原生 Trojan 由 config.yml 管理。</span>
+  </div>
+</main>
+
+<dialog id="nodeModal" class="node-dialog" aria-labelledby="nodeModalTitle">
+  <form id="nodeForm" class="node-inner" novalidate>
+    <div class="node-head">
+      <div>
+        <div class="kicker" id="nodeModalKicker">Nodes / New</div>
+        <div class="node-title" id="nodeModalTitle">新增节点</div>
+      </div>
+      <button class="modal-close" id="nodeModalClose" type="button" aria-label="关闭节点弹框">×</button>
+    </div>
+    <div class="node-body">
+      <div id="nodeSourceHint" class="source-hint" hidden>订阅节点，更新订阅后这里的修改会被覆盖</div>
+      <div id="nodeModalError" class="modal-error" role="alert" hidden></div>
+      <div class="proto-seg" id="nodeProtocolSeg" role="group" aria-label="节点协议">
+        <button type="button" data-protocol="TROJAN" class="active" aria-pressed="true">Trojan</button>
+        <button type="button" data-protocol="VLESS" aria-pressed="false">VLESS</button>
+        <button type="button" data-protocol="HYSTERIA2" aria-pressed="false">Hysteria2</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="nodeName">名称</label>
+          <input id="nodeName" type="text" autocomplete="off" spellcheck="false" placeholder="例如：东京 01">
+        </div>
+        <div class="field">
+          <label for="nodeServer">服务器</label>
+          <input id="nodeServer" type="text" autocomplete="off" spellcheck="false" placeholder="域名或 IP">
+        </div>
+        <div class="field">
+          <label for="nodePort">端口</label>
+          <input id="nodePort" type="number" min="1" max="65535" step="1" inputmode="numeric" placeholder="443">
+        </div>
+      </div>
+
+      <div class="proto-group" data-protocol-group="TROJAN">
+        <div class="form-grid">
+          <div class="field">
+            <label for="trojanPassword">密码</label>
+            <input id="trojanPassword" type="password" autocomplete="new-password" placeholder="Trojan 密码">
+          </div>
+          <div class="field">
+            <label for="trojanSni">SNI</label>
+            <input id="trojanSni" type="text" autocomplete="off" spellcheck="false" placeholder="可选，TLS SNI">
+          </div>
+          <div class="field">
+            <label for="trojanAlpn">ALPN</label>
+            <input id="trojanAlpn" type="text" autocomplete="off" spellcheck="false" placeholder="可选，例如 h2,http/1.1">
+          </div>
+          <label class="check-field"><input id="trojanAllowInsecure" type="checkbox"> 允许自签证书</label>
+        </div>
+      </div>
+
+      <div class="proto-group" data-protocol-group="VLESS" hidden>
+        <div class="form-grid">
+          <div class="field">
+            <label for="vlessUuid">UUID</label>
+            <input id="vlessUuid" type="text" autocomplete="off" spellcheck="false" placeholder="VLESS UUID">
+          </div>
+          <div class="field">
+            <label for="vlessFlow">Flow</label>
+            <select id="vlessFlow">
+              <option value="">无</option>
+              <option value="xtls-rprx-vision">xtls-rprx-vision</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vlessTransport">传输</label>
+            <select id="vlessTransport">
+              <option value="tcp">TCP</option>
+              <option value="ws">WS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vlessSecurity">安全</label>
+            <select id="vlessSecurity">
+              <option value="none">无</option>
+              <option value="tls">TLS</option>
+              <option value="reality">Reality</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vlessSni">SNI</label>
+            <input id="vlessSni" type="text" autocomplete="off" spellcheck="false" placeholder="TLS / Reality SNI">
+          </div>
+          <div class="field" data-vless-when="security" hidden>
+            <label for="vlessFingerprint">Fingerprint</label>
+            <input id="vlessFingerprint" type="text" autocomplete="off" spellcheck="false" placeholder="例如 chrome">
+          </div>
+          <div class="field" data-vless-when="reality" hidden>
+            <label for="vlessPublicKey">Reality PublicKey</label>
+            <input id="vlessPublicKey" type="text" autocomplete="off" spellcheck="false" placeholder="Reality 公钥">
+          </div>
+          <div class="field" data-vless-when="reality" hidden>
+            <label for="vlessShortId">Reality ShortId</label>
+            <input id="vlessShortId" type="text" autocomplete="off" spellcheck="false" placeholder="ShortId">
+          </div>
+          <div class="field">
+            <label for="vlessAlpn">ALPN</label>
+            <input id="vlessAlpn" type="text" autocomplete="off" spellcheck="false" placeholder="可选，例如 h2,http/1.1">
+          </div>
+          <label class="check-field"><input id="vlessAllowInsecure" type="checkbox"> 允许自签证书</label>
+          <div class="field" data-vless-when="ws" hidden>
+            <label for="vlessWsPath">WS Path</label>
+            <input id="vlessWsPath" type="text" autocomplete="off" spellcheck="false" placeholder="/ws">
+          </div>
+          <div class="field" data-vless-when="ws" hidden>
+            <label for="vlessWsHost">WS Host</label>
+            <input id="vlessWsHost" type="text" autocomplete="off" spellcheck="false" placeholder="可选，WS Host">
+          </div>
+        </div>
+      </div>
+
+      <div class="proto-group" data-protocol-group="HYSTERIA2" hidden>
+        <div class="form-grid">
+          <div class="field">
+            <label for="hy2Password">密码</label>
+            <input id="hy2Password" type="password" autocomplete="new-password" placeholder="Hysteria2 密码">
+          </div>
+          <div class="field">
+            <label for="hy2Sni">SNI</label>
+            <input id="hy2Sni" type="text" autocomplete="off" spellcheck="false" placeholder="可选，TLS SNI">
+          </div>
+          <div class="field">
+            <label for="hy2ObfsType">Obfs 类型</label>
+            <input id="hy2ObfsType" type="text" autocomplete="off" spellcheck="false" placeholder="例如 salamander，留空关闭">
+          </div>
+          <div class="field">
+            <label for="hy2ObfsPassword">Obfs 密码</label>
+            <input id="hy2ObfsPassword" type="password" autocomplete="new-password" placeholder="启用 Obfs 时必填">
+          </div>
+          <div class="field">
+            <label for="hy2UpMbps">上行 Mbps</label>
+            <input id="hy2UpMbps" type="number" min="0" step="1" inputmode="numeric" placeholder="可选">
+          </div>
+          <div class="field">
+            <label for="hy2DownMbps">下行 Mbps</label>
+            <input id="hy2DownMbps" type="number" min="0" step="1" inputmode="numeric" placeholder="可选">
+          </div>
+          <div class="field">
+            <label for="hy2PortHopping">端口跳跃</label>
+            <input id="hy2PortHopping" type="text" autocomplete="off" spellcheck="false" placeholder="例如 20000-30000">
+          </div>
+          <div class="field">
+            <label for="hy2PinSha256">pinSHA256</label>
+            <input id="hy2PinSha256" type="text" autocomplete="off" spellcheck="false" placeholder="可选，证书指纹">
+          </div>
+          <div class="field">
+            <label for="hy2Alpn">ALPN</label>
+            <input id="hy2Alpn" type="text" autocomplete="off" spellcheck="false" placeholder="可选，例如 h3">
+          </div>
+          <label class="check-field"><input id="hy2AllowInsecure" type="checkbox"> 允许自签证书</label>
+        </div>
+      </div>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="nodeSaveState"></span>
+      <div class="node-buttons">
+        <button class="btn" id="nodeCancel" type="button">取消</button>
+        <button class="btn" id="nodeSave" type="submit">保存节点</button>
+        <button class="btn primary" id="nodeSaveActive" type="button">保存并设为当前</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="nodeDeleteDialog" class="delete-dialog" aria-labelledby="nodeDeleteTitle">
+  <div class="delete-inner">
+    <div class="node-head">
+      <div>
+        <div class="kicker">Nodes / Delete</div>
+        <div class="node-title" id="nodeDeleteTitle">删除节点</div>
+      </div>
+      <button class="modal-close" id="nodeDeleteClose" type="button" aria-label="关闭删除确认">×</button>
+    </div>
+    <div class="node-body">
+      <p class="hint" style="margin:0">即将删除：</p>
+      <div class="delete-target" id="nodeDeleteTarget"></div>
+      <p class="hint" id="nodeDeleteNote" style="margin:0"></p>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="nodeDeleteState"></span>
+      <div class="node-buttons">
+        <button class="btn" id="nodeDeleteCancel" type="button">取消</button>
+        <button class="btn primary" id="nodeDeleteOk" type="button">删除</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="subImportModal" class="sub-dialog" aria-labelledby="subImportTitle">
+  <div class="sub-inner">
+    <div class="node-head">
+      <div>
+        <div class="kicker">Subscriptions / Import</div>
+        <div class="node-title" id="subImportTitle">导入订阅</div>
+      </div>
+      <button class="modal-close" id="subImportClose" type="button" aria-label="关闭导入订阅弹框">×</button>
+    </div>
+    <div class="node-body">
+      <div id="subImportError" class="modal-error" role="alert" hidden></div>
+      <div class="form-stack">
+        <div class="field">
+          <label for="subName">订阅名称（可选）</label>
+          <input id="subName" type="text" autocomplete="off" spellcheck="false" placeholder="例如：机场订阅 A，留空使用域名">
+        </div>
+        <div class="field">
+          <label for="subUrl">订阅链接</label>
+          <div class="url-row">
+            <input id="subUrl" type="url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://example.com/sub?token=...">
+            <button class="btn" id="subPreviewBtn" type="button">拉取并解析</button>
+          </div>
+        </div>
+        <label class="check-field" style="padding-top:0"><input id="subReplaceExisting" type="checkbox"> 覆盖同订阅已有节点（不勾选则合并更新，保留未选中的旧节点）</label>
+      </div>
+      <div id="subPreview" class="preview-section"></div>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="subImportState"></span>
+      <div class="node-buttons">
+        <button class="btn" id="subImportCancel" type="button">取消</button>
+        <button class="btn primary" id="subImportSubmit" type="button" disabled>导入 0 个节点</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="subManageModal" class="sub-dialog" aria-labelledby="subManageTitle">
+  <div class="sub-inner">
+    <div class="node-head">
+      <div>
+        <div class="kicker">Subscriptions / Manage</div>
+        <div class="node-title" id="subManageTitle">订阅管理</div>
+      </div>
+      <button class="modal-close" id="subManageClose" type="button" aria-label="关闭订阅管理弹框">×</button>
+    </div>
+    <div class="node-body">
+      <div id="subManageError" class="modal-error" role="alert" hidden></div>
+      <div id="subManageNotice" class="modal-notice" role="status" hidden></div>
+      <div id="subManageList" class="sub-manage-list"></div>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="subManageState">订阅为权威来源：刷新会覆盖节点修改并移除订阅中已不存在的节点</span>
+      <div class="node-buttons">
+        <button class="btn" id="subManageDone" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="subDeleteDialog" class="delete-dialog" aria-labelledby="subDeleteTitle">
+  <div class="delete-inner">
+    <div class="node-head">
+      <div>
+        <div class="kicker">Subscriptions / Delete</div>
+        <div class="node-title" id="subDeleteTitle">删除订阅</div>
+      </div>
+      <button class="modal-close" id="subDeleteClose" type="button" aria-label="关闭删除订阅确认">×</button>
+    </div>
+    <div class="node-body">
+      <p class="hint" style="margin:0">即将删除订阅：</p>
+      <div class="delete-target" id="subDeleteTarget"></div>
+      <p class="hint" id="subDeleteNote" style="margin:0"></p>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="subDeleteState"></span>
+      <div class="node-buttons">
+        <button class="btn" id="subDeleteCancel" type="button">取消</button>
+        <button class="btn primary" id="subDeleteOk" type="button">删除订阅及节点</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="coreModal" class="core-dialog" aria-labelledby="coreModalTitle">
+  <div class="core-inner">
+    <div class="node-head">
+      <div>
+        <div class="kicker">Core / sing-box</div>
+        <div class="node-title" id="coreModalTitle">内核设置</div>
+      </div>
+      <button class="modal-close" id="coreModalClose" type="button" aria-label="关闭内核设置弹框">×</button>
+    </div>
+    <div class="node-body">
+      <div id="coreError" class="modal-error" role="alert" hidden></div>
+      <div id="coreNotice" class="modal-notice" role="status" hidden></div>
+      <div class="core-grid">
+        <div class="core-row"><span class="core-label">状态</span><span class="core-value" id="coreStateValue">—</span></div>
+        <div class="core-row"><span class="core-label">平台</span><span class="core-value" id="corePlatformValue">—</span></div>
+        <div class="core-row"><span class="core-label">二进制路径</span><span class="core-value" id="coreBinaryPathValue">—</span></div>
+        <div class="core-row"><span class="core-label">版本</span><span class="core-value" id="coreVersionValue">—</span></div>
+        <div class="core-row"><span class="core-label">本地端口</span><span class="core-value" id="coreLocalPortValue">—</span></div>
+        <div class="core-row"><span class="core-label">错误</span><span class="core-value error" id="coreErrorValue">—</span></div>
+      </div>
+      <div class="preview-section">
+        <div class="field">
+          <label for="corePathInput">手动指定内核路径</label>
+          <div class="url-row">
+            <input id="corePathInput" type="text" autocomplete="off" spellcheck="false" placeholder="例如 /opt/sing-box 或 core/windows-amd64/sing-box.exe">
+            <button class="btn" id="corePathSave" type="button">保存路径</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:8px 0 0">支持绝对路径或相对数据目录的路径；查找顺序：手动路径 → data/core/平台目录 → 自动下载。</p>
+      </div>
+      <div class="preview-section">
+        <div class="core-download-row">
+          <button class="btn" id="coreDownload" type="button">下载当前平台内核</button>
+          <span class="hint" id="corePlatformHint"></span>
+        </div>
+        <div class="core-warn">自动下载将访问 GitHub Releases，文件较大、可能耗时较长（复用 Geo 下载的代理设置）；请确认网络连接与磁盘空间充足。</div>
+      </div>
+    </div>
+    <div class="node-foot">
+      <span class="modal-state" id="coreState"></span>
+      <div class="node-buttons">
+        <button class="btn" id="coreCloseBtn" type="button">关闭</button>
+        <button class="btn" id="coreRetry" type="button">重试启动</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const NATIVE_ID = "native-trojan";
+const PROTOCOL_LABELS = { TROJAN: "Trojan", VLESS: "VLESS", HYSTERIA2: "Hysteria2" };
+const PROTOCOL_CLASS = { TROJAN: "proto-trojan", VLESS: "proto-vless", HYSTERIA2: "proto-hysteria2" };
+let catalogData = { activeNodeId: NATIVE_ID, nodes: [], subscriptions: [], core: null };
+let activeFilter = "all";
+let searchQuery = "";
+let editingNodeId = null;
+let currentProtocol = "TROJAN";
+let pendingDeleteId = null;
+let saving = false;
+let switching = false;
+let deleting = false;
+let previewing = false;
+let importing = false;
+let previewData = null;
+let previewUrl = "";
+let subPreviewToken = 0;
+let subBusy = false;
+let subRefreshingId = null;
+let pendingSubDeleteId = null;
+let deletingSub = false;
+let coreBusy = false;
+const SUB_MANAGE_HINT = "订阅为权威来源：刷新会覆盖节点修改并移除订阅中已不存在的节点";
+const CORE_STATE_LABELS = {
+  NOT_REQUIRED: "无需内核",
+  STOPPED: "已停止",
+  STARTING: "启动中",
+  RUNNING: "运行中",
+  FAILED: "启动失败"
+};
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) { node.className = className; }
+  if (text !== undefined && text !== null) { node.textContent = text; }
+  return node;
+}
+function clearChildren(node) {
+  while (node.firstChild) { node.removeChild(node.firstChild); }
+}
+function showBanner(message, isError) {
+  const banner = document.getElementById("banner");
+  banner.textContent = message;
+  banner.className = "banner" + (isError ? " error" : "");
+  banner.setAttribute("role", isError ? "alert" : "status");
+  banner.style.display = "block";
+}
+function hideBanner() {
+  const banner = document.getElementById("banner");
+  banner.style.display = "none";
+  banner.textContent = "";
+}
+function parseErrorMessage(text, status) {
+  if (text) {
+    try {
+      const data = JSON.parse(text);
+      if (data && typeof data.error === "string" && data.error.trim()) {
+        return data.error.trim();
+      }
+    } catch (e) {
+      // 非 JSON 响应按纯文本展示
+    }
+    const trimmed = String(text).trim();
+    if (trimmed && trimmed.charAt(0) !== "<" && trimmed.length <= 300) {
+      return trimmed;
+    }
+  }
+  return status ? "HTTP " + status : "未知错误";
+}
+async function apiWrite(method, url, body) {
+  const options = {
+    method: method,
+    headers: { "Content-Type": "application/json;charset=UTF-8", "X-Routing-Admin": "1" },
+    cache: "no-store"
+  };
+  if (body !== undefined) { options.body = JSON.stringify(body); }
+  const response = await fetch(url, options);
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch (e) { data = null; }
+  }
+  if (!response.ok) {
+    let message = data && typeof data.error === "string" && data.error.trim()
+      ? data.error.trim() : parseErrorMessage(text, response.status);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return data || {};
+}
+
+function showModalDialog(dialog) {
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) { dialog.showModal(); }
+    return;
+  }
+  dialog.setAttribute("open", "");
+  if (typeof dialog.scrollIntoView === "function") {
+    dialog.scrollIntoView({ block: "center" });
+  }
+}
+function closeModalDialog(dialog) {
+  if (typeof dialog.close === "function") {
+    if (dialog.open) { dialog.close(); }
+  } else {
+    dialog.removeAttribute("open");
+  }
+}
+function isDialogOpen(dialog) {
+  return !!dialog && (!!dialog.open || dialog.hasAttribute("open"));
+}
+function syncBodyModalLock() {
+  const ids = ["nodeModal", "nodeDeleteDialog", "subImportModal", "subManageModal",
+    "subDeleteDialog", "coreModal"];
+  let anyOpen = false;
+  for (let i = 0; i < ids.length; i++) {
+    if (isDialogOpen(document.getElementById(ids[i]))) { anyOpen = true; break; }
+  }
+  document.body.classList.toggle("modal-open", anyOpen);
+}
+function setBoxText(id, message) {
+  const box = document.getElementById(id);
+  if (!box) { return; }
+  if (!message) {
+    box.textContent = "";
+    box.hidden = true;
+    return;
+  }
+  box.textContent = message;
+  box.hidden = false;
+}
+function setNotice(id, message, isWarn) {
+  const box = document.getElementById(id);
+  if (!box) { return; }
+  box.className = "modal-notice" + (isWarn ? " warn" : "");
+  box.setAttribute("role", isWarn ? "alert" : "status");
+  if (!message) {
+    box.textContent = "";
+    box.hidden = true;
+    return;
+  }
+  box.textContent = message;
+  box.hidden = false;
+}
+function formatTimestamp(value) {
+  const ms = Number(value);
+  if (!isFinite(ms) || ms <= 0) { return "—"; }
+  const date = new Date(ms);
+  if (isNaN(date.getTime())) { return "—"; }
+  const pad = function (n) { return n < 10 ? "0" + n : String(n); };
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+    + " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+}
+function findSubscription(id) {
+  const subs = catalogData && Array.isArray(catalogData.subscriptions) ? catalogData.subscriptions : [];
+  for (let i = 0; i < subs.length; i++) {
+    if (subs[i].id === id) { return subs[i]; }
+  }
+  return null;
+}
+
+function findNode(id) {
+  const nodes = catalogData && Array.isArray(catalogData.nodes) ? catalogData.nodes : [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i].id === id) { return nodes[i]; }
+  }
+  return null;
+}
+function findNodeName(data, id) {
+  if (!data || !Array.isArray(data.nodes)) { return ""; }
+  for (let i = 0; i < data.nodes.length; i++) {
+    if (data.nodes[i].id === id) { return data.nodes[i].name || ""; }
+  }
+  return "";
+}
+function protocolLabel(protocol) {
+  return PROTOCOL_LABELS[protocol] || protocol || "—";
+}
+function formatServer(node) {
+  if (!node) { return "—"; }
+  if (!node.server) { return "未配置"; }
+  return node.server + ":" + (node.port === null || node.port === undefined ? "" : node.port);
+}
+function sourceLabel(node) {
+  if (!node) { return "—"; }
+  if (node.native || node.source === "NATIVE") { return "config.yml"; }
+  if (node.source === "SUBSCRIPTION") { return node.subscriptionName || "订阅"; }
+  return "手动";
+}
+function fillProtocolBadge(container, node) {
+  clearChildren(container);
+  if (!node) { return; }
+  const badgeClass = PROTOCOL_CLASS[node.protocol] || "";
+  container.appendChild(el("span", ("proto-badge " + badgeClass).trim(), protocolLabel(node.protocol)));
+  if (node.native) {
+    container.appendChild(el("span", "native-tag", "原生"));
+  }
+}
+
+/* ===== 当前节点条 ===== */
+function renderCurrent(data) {
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const activeId = data.activeNodeId || NATIVE_ID;
+  let active = null;
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i].id === activeId) { active = nodes[i]; break; }
+  }
+  if (!active && nodes.length) { active = nodes[0]; }
+  const protoBox = document.getElementById("currentProtocol");
+  clearChildren(protoBox);
+  if (!active) {
+    document.getElementById("currentName").textContent = "—";
+    document.getElementById("currentServer").textContent = "—";
+    document.getElementById("currentOutbound").textContent = "—";
+    return;
+  }
+  fillProtocolBadge(protoBox, active);
+  document.getElementById("currentName").textContent = active.name || "未命名节点";
+  document.getElementById("currentServer").textContent = formatServer(active);
+  document.getElementById("currentOutbound").textContent = active.native ? "原生出站" : "sing-box";
+}
+
+function isActiveNodeNative() {
+  const nodes = catalogData && Array.isArray(catalogData.nodes) ? catalogData.nodes : [];
+  const activeId = catalogData && catalogData.activeNodeId ? catalogData.activeNodeId : NATIVE_ID;
+  if (activeId === NATIVE_ID) { return true; }
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i].id === activeId) { return !!nodes[i].native; }
+  }
+  return false;
+}
+
+/* ===== 内核状态条 ===== */
+function renderCoreStatus(core) {
+  const box = document.getElementById("coreStatus");
+  clearChildren(box);
+  let state = core && core.state ? String(core.state) : "NOT_REQUIRED";
+  //当前为原生节点时 STOPPED 不构成告警（原生出站不依赖 sing-box）
+  if (state === "STOPPED" && isActiveNodeNative()) {
+    state = "NOT_REQUIRED";
+  }
+  if (state === "NOT_REQUIRED") {
+    box.className = "core-bar";
+    box.hidden = true;
+    box.style.display = "none";
+    return;
+  }
+  box.hidden = false;
+  box.style.display = "flex";
+  const text = el("div", "core-text");
+
+  if (state === "FAILED" || state === "STOPPED") {
+    box.className = "core-bar warn";
+    box.setAttribute("role", "alert");
+    const title = state === "FAILED" ? "sing-box 内核启动失败" : "sing-box 内核未运行";
+    text.appendChild(el("strong", "core-title", title));
+    let detail = "";
+    if (core && core.error) {
+      detail = String(core.error);
+    } else if (state === "STOPPED") {
+      detail = "切换到 sing-box 节点前需要先启动内核";
+    } else {
+      detail = "请检查内核设置或重试启动";
+    }
+    text.appendChild(el("span", "core-detail", detail));
+    const actions = el("div", "core-actions");
+    const settingsButton = el("button", "btn core-btn", "内核设置");
+    settingsButton.type = "button";
+    settingsButton.id = "coreSettingsBtn";
+    settingsButton.title = "配置 sing-box 内核";
+    settingsButton.setAttribute("aria-haspopup", "dialog");
+    settingsButton.disabled = coreBusy;
+    settingsButton.addEventListener("click", openCoreModal);
+    const retryButton = el("button", "btn core-btn", "重试");
+    retryButton.type = "button";
+    retryButton.id = "coreRetryBtn";
+    retryButton.title = "重试启动 sing-box 内核";
+    retryButton.disabled = coreBusy;
+    retryButton.addEventListener("click", retryCore);
+    actions.appendChild(settingsButton);
+    actions.appendChild(retryButton);
+    box.appendChild(text);
+    box.appendChild(actions);
+    return;
+  }
+
+  if (state === "RUNNING") {
+    box.className = "core-bar ok";
+    box.setAttribute("role", "status");
+    text.appendChild(el("strong", "core-title", "sing-box 运行中"));
+    const parts = [];
+    if (core.version) { parts.push("版本 " + core.version); }
+    if (core.localPort !== null && core.localPort !== undefined) { parts.push("本地端口 " + core.localPort); }
+    if (core.platform) { parts.push(core.platform); }
+    if (parts.length) { text.appendChild(el("span", "core-detail", parts.join(" · "))); }
+    box.appendChild(text);
+    return;
+  }
+
+  if (state === "STARTING") {
+    box.className = "core-bar info";
+    box.setAttribute("role", "status");
+    text.appendChild(el("strong", "core-title", "sing-box 内核启动中…"));
+    const parts = [];
+    if (core.version) { parts.push("版本 " + core.version); }
+    if (core.platform) { parts.push(core.platform); }
+    if (parts.length) { text.appendChild(el("span", "core-detail", parts.join(" · "))); }
+    box.appendChild(text);
+    return;
+  }
+
+  box.className = "core-bar info";
+  text.appendChild(el("strong", "core-title", "sing-box 状态未知"));
+  if (core && core.error) { text.appendChild(el("span", "core-detail", String(core.error))); }
+  box.appendChild(text);
+}
+
+/* ===== 列表与筛选 ===== */
+function nodeCounts(nodes) {
+  const counts = { all: nodes.length, native: 0, TROJAN: 0, VLESS: 0, HYSTERIA2: 0 };
+  nodes.forEach(function (node) {
+    if (node.native) {
+      counts.native++;
+    } else if (Object.prototype.hasOwnProperty.call(counts, node.protocol)) {
+      counts[node.protocol]++;
+    }
+  });
+  return counts;
+}
+function updateFilterCounts(nodes) {
+  const counts = nodeCounts(nodes);
+  document.querySelectorAll("#nodeFilters [data-count]").forEach(function (item) {
+    const key = item.dataset.count;
+    item.textContent = String(counts[key] === undefined ? 0 : counts[key]);
+  });
+}
+function matchesFilter(node) {
+  if (activeFilter === "all") { return true; }
+  if (activeFilter === "native") { return !!node.native; }
+  return !node.native && node.protocol === activeFilter;
+}
+function matchesSearch(node) {
+  if (!searchQuery) { return true; }
+  const haystack = String((node.name || "") + " " + (node.server || "")).toLowerCase();
+  return haystack.indexOf(searchQuery) >= 0;
+}
+function buildOpsCell(node, isActive) {
+  const td = el("td", "col-ops");
+  const wrap = el("div", "ops-wrap");
+  if (isActive) {
+    wrap.appendChild(el("span", "current-flag", "当前节点"));
+  } else {
+    const switchButton = el("button", "row-btn", "设为当前");
+    switchButton.type = "button";
+    switchButton.dataset.action = "switch";
+    switchButton.dataset.id = node.id;
+    switchButton.setAttribute("aria-label", "将 " + (node.name || "节点") + " 设为当前节点");
+    wrap.appendChild(switchButton);
+  }
+  if (node.native) {
+    wrap.appendChild(el("span", "managed-note", "由 config.yml 管理"));
+  } else {
+    const editButton = el("button", "row-btn", "编辑");
+    editButton.type = "button";
+    editButton.dataset.action = "edit";
+    editButton.dataset.id = node.id;
+    editButton.setAttribute("aria-label", "编辑 " + (node.name || "节点"));
+    const deleteButton = el("button", "row-btn danger", "删除");
+    deleteButton.type = "button";
+    deleteButton.dataset.action = "delete";
+    deleteButton.dataset.id = node.id;
+    deleteButton.setAttribute("aria-label", "删除 " + (node.name || "节点"));
+    wrap.appendChild(editButton);
+    wrap.appendChild(deleteButton);
+  }
+  td.appendChild(wrap);
+  return td;
+}
+function renderNodeRows(data) {
+  const body = document.getElementById("nodeRows");
+  clearChildren(body);
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const activeId = data.activeNodeId || NATIVE_ID;
+  const visible = nodes.filter(function (node) {
+    return matchesFilter(node) && matchesSearch(node);
+  });
+  visible.forEach(function (node) {
+    const isActive = node.id === activeId;
+    const tr = document.createElement("tr");
+
+    const currentTd = el("td", "col-current");
+    const dot = el("span", "row-dot" + (isActive ? " active" : ""));
+    dot.title = isActive ? "当前节点" : "未激活";
+    currentTd.appendChild(dot);
+    tr.appendChild(currentTd);
+
+    const nameTd = el("td", "col-name");
+    nameTd.appendChild(el("div", "node-name", node.name || "未命名节点"));
+    tr.appendChild(nameTd);
+
+    const protoTd = el("td");
+    const protoCell = el("div", "proto-cell");
+    fillProtocolBadge(protoCell, node);
+    protoTd.appendChild(protoCell);
+    tr.appendChild(protoTd);
+
+    const serverTd = el("td");
+    serverTd.appendChild(el("span", "node-server", formatServer(node)));
+    tr.appendChild(serverTd);
+
+    const summaryTd = el("td", "col-summary");
+    summaryTd.appendChild(el("span", "node-summary", node.summary || "—"));
+    tr.appendChild(summaryTd);
+
+    const sourceTd = el("td", "col-source");
+    const source = sourceLabel(node);
+    const sourceSpan = el("span", "node-source", source);
+    sourceSpan.title = source;
+    sourceTd.appendChild(sourceSpan);
+    tr.appendChild(sourceTd);
+
+    tr.appendChild(buildOpsCell(node, isActive));
+    body.appendChild(tr);
+  });
+
+  if (!visible.length) {
+    const tr = el("tr", "empty-row");
+    const td = el("td", null, "没有匹配的节点");
+    td.colSpan = 7;
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+  const customCount = nodes.filter(function (node) { return !node.native; }).length;
+  document.getElementById("nodeEmpty").hidden = customCount > 0 || activeFilter !== "all" || !!searchQuery;
+}
+function renderNodes(data) {
+  if (!data || !Array.isArray(data.nodes)) {
+    data = { activeNodeId: NATIVE_ID, nodes: [], subscriptions: [], core: null };
+  }
+  catalogData = data;
+  renderCurrent(data);
+  renderCoreStatus(data.core);
+  updateFilterCounts(data.nodes);
+  renderNodeRows(data);
+}
+
+async function loadNodes() {
+  try {
+    const response = await fetch("/api/nodes", {
+      headers: { "Accept": "application/json" },
+      cache: "no-store"
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      showBanner("读取节点列表失败：" + parseErrorMessage(text, response.status), true);
+      return null;
+    }
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      showBanner("读取节点列表失败：响应格式无效", true);
+      return null;
+    }
+    renderNodes(data);
+    return data;
+  } catch (error) {
+    showBanner("读取节点列表失败：" + (error && error.message ? error.message : "网络错误"), true);
+    return null;
+  }
+}
+
+/* ===== 弹框表单 ===== */
+function setModalError(message) {
+  const box = document.getElementById("nodeModalError");
+  if (!message) {
+    box.textContent = "";
+    box.hidden = true;
+    return;
+  }
+  box.textContent = message;
+  box.hidden = false;
+}
+function setModalBusy(busy) {
+  saving = busy;
+  ["nodeSave", "nodeSaveActive", "nodeCancel", "nodeModalClose"].forEach(function (id) {
+    const button = document.getElementById(id);
+    if (button) { button.disabled = busy; }
+  });
+  document.getElementById("nodeSaveState").textContent = busy ? "保存中…" : "";
+}
+function clearGroupInputs(group) {
+  group.querySelectorAll("input, select").forEach(function (field) {
+    if (field.type === "checkbox" || field.type === "radio") {
+      field.checked = false;
+    } else if (field.tagName === "SELECT") {
+      field.selectedIndex = 0;
+    } else {
+      field.value = "";
+    }
+  });
+}
+function updateVlessSubfields() {
+  const isVless = currentProtocol === "VLESS";
+  const security = document.getElementById("vlessSecurity").value;
+  const transport = document.getElementById("vlessTransport").value;
+  document.querySelectorAll("[data-vless-when]").forEach(function (block) {
+    const when = block.dataset.vlessWhen;
+    let show = false;
+    if (isVless && when === "reality") { show = security === "reality"; }
+    if (isVless && when === "security") { show = security === "reality" || security === "tls"; }
+    if (isVless && when === "ws") { show = transport === "ws"; }
+    block.hidden = !show;
+  });
+}
+function setProtocol(protocol, clearHidden) {
+  if (!PROTOCOL_LABELS[protocol]) { protocol = "TROJAN"; }
+  currentProtocol = protocol;
+  document.querySelectorAll("#nodeProtocolSeg button").forEach(function (button) {
+    const active = button.dataset.protocol === protocol;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  document.querySelectorAll("[data-protocol-group]").forEach(function (group) {
+    const active = group.dataset.protocolGroup === protocol;
+    group.hidden = !active;
+    if (!active && clearHidden) { clearGroupInputs(group); }
+  });
+  updateVlessSubfields();
+}
+function resetNodeForm() {
+  const form = document.getElementById("nodeForm");
+  form.reset();
+  form.querySelectorAll("input").forEach(function (input) {
+    if (input.type === "checkbox" || input.type === "radio") {
+      input.checked = false;
+    } else {
+      input.value = "";
+    }
+  });
+  document.getElementById("vlessFlow").value = "";
+  document.getElementById("vlessTransport").value = "tcp";
+  document.getElementById("vlessSecurity").value = "tls";
+  setModalError("");
+  setModalBusy(false);
+}
+function populateNodeForm(node) {
+  const fields = node.fields || {};
+  document.getElementById("nodeName").value = node.name || "";
+  document.getElementById("nodeServer").value = node.server || "";
+  document.getElementById("nodePort").value = node.port !== null && node.port !== undefined
+    ? String(node.port) : "";
+  if (node.protocol === "TROJAN") {
+    document.getElementById("trojanPassword").value = fields.password || "";
+    document.getElementById("trojanSni").value = fields.sni || "";
+    document.getElementById("trojanAlpn").value = fields.alpn || "";
+    document.getElementById("trojanAllowInsecure").checked = !!fields.allowInsecure;
+  } else if (node.protocol === "VLESS") {
+    document.getElementById("vlessUuid").value = fields.uuid || "";
+    document.getElementById("vlessFlow").value = fields.flow || "";
+    document.getElementById("vlessTransport").value = (fields.transport || "tcp").toLowerCase() === "ws" ? "ws" : "tcp";
+    const security = (fields.security || "none").toLowerCase();
+    document.getElementById("vlessSecurity").value = security === "tls" || security === "reality" ? security : "none";
+    document.getElementById("vlessSni").value = fields.sni || "";
+    document.getElementById("vlessFingerprint").value = fields.fingerprint || "";
+    document.getElementById("vlessPublicKey").value = fields.publicKey || "";
+    document.getElementById("vlessShortId").value = fields.shortId || "";
+    document.getElementById("vlessAlpn").value = fields.alpn || "";
+    document.getElementById("vlessAllowInsecure").checked = !!fields.allowInsecure;
+    document.getElementById("vlessWsPath").value = fields.wsPath || "";
+    document.getElementById("vlessWsHost").value = fields.wsHost || "";
+  } else if (node.protocol === "HYSTERIA2") {
+    document.getElementById("hy2Password").value = fields.password || "";
+    document.getElementById("hy2Sni").value = fields.sni || "";
+    document.getElementById("hy2ObfsType").value = fields.obfsType || "";
+    document.getElementById("hy2ObfsPassword").value = fields.obfsPassword || "";
+    document.getElementById("hy2UpMbps").value = fields.upMbps !== null && fields.upMbps !== undefined
+      ? String(fields.upMbps) : "";
+    document.getElementById("hy2DownMbps").value = fields.downMbps !== null && fields.downMbps !== undefined
+      ? String(fields.downMbps) : "";
+    document.getElementById("hy2PortHopping").value = fields.portHopping || "";
+    document.getElementById("hy2PinSha256").value = fields.pinSha256 || "";
+    document.getElementById("hy2Alpn").value = fields.alpn || "";
+    document.getElementById("hy2AllowInsecure").checked = !!fields.allowInsecure;
+  }
+}
+function openNodeModal(nodeOrNull) {
+  if (nodeOrNull && nodeOrNull.native) { return; }
+  const modal = document.getElementById("nodeModal");
+  resetNodeForm();
+  editingNodeId = null;
+  const hint = document.getElementById("nodeSourceHint");
+  hint.hidden = true;
+  if (nodeOrNull) {
+    editingNodeId = nodeOrNull.id;
+    document.getElementById("nodeModalKicker").textContent = "Nodes / Edit";
+    document.getElementById("nodeModalTitle").textContent = "编辑节点";
+    if (nodeOrNull.source === "SUBSCRIPTION") { hint.hidden = false; }
+    setProtocol(nodeOrNull.protocol || "TROJAN", false);
+    populateNodeForm(nodeOrNull);
+    updateVlessSubfields();
+  } else {
+    document.getElementById("nodeModalKicker").textContent = "Nodes / New";
+    document.getElementById("nodeModalTitle").textContent = "新增节点";
+    setProtocol("TROJAN", false);
+  }
+  showModalDialog(modal);
+  syncBodyModalLock();
+  const nameInput = document.getElementById("nodeName");
+  if (nameInput) { nameInput.focus(); }
+}
+function closeNodeModal() {
+  if (saving) { return; }
+  closeModalDialog(document.getElementById("nodeModal"));
+  syncBodyModalLock();
+}
+
+function formValue(id) {
+  const field = document.getElementById(id);
+  return field ? field.value : "";
+}
+function trimmedValue(id) {
+  return String(formValue(id)).trim();
+}
+function optionalText(id) {
+  const value = trimmedValue(id);
+  return value ? value : null;
+}
+function credentialOrNull(value) {
+  return value && String(value).trim() ? String(value) : null;
+}
+function isChecked(id) {
+  const field = document.getElementById(id);
+  return !!(field && field.checked);
+}
+function optionalInteger(id) {
+  const raw = trimmedValue(id);
+  if (!raw) { return null; }
+  const number = Number(raw);
+  return isNaN(number) ? raw : number;
+}
+function collectNodeForm() {
+  const portRaw = trimmedValue("nodePort");
+  const port = /^\d+$/.test(portRaw) ? Number(portRaw) : portRaw;
+  let fields;
+  if (currentProtocol === "TROJAN") {
+    fields = {
+      password: credentialOrNull(formValue("trojanPassword")),
+      sni: optionalText("trojanSni"),
+      allowInsecure: isChecked("trojanAllowInsecure"),
+      alpn: optionalText("trojanAlpn")
+    };
+  } else if (currentProtocol === "VLESS") {
+    const security = formValue("vlessSecurity");
+    const transport = formValue("vlessTransport");
+    fields = {
+      uuid: credentialOrNull(formValue("vlessUuid")),
+      flow: optionalText("vlessFlow"),
+      transport: optionalText("vlessTransport"),
+      security: optionalText("vlessSecurity"),
+      sni: optionalText("vlessSni"),
+      fingerprint: security === "reality" || security === "tls" ? optionalText("vlessFingerprint") : null,
+      publicKey: security === "reality" ? credentialOrNull(formValue("vlessPublicKey")) : null,
+      shortId: security === "reality" ? credentialOrNull(formValue("vlessShortId")) : null,
+      alpn: optionalText("vlessAlpn"),
+      allowInsecure: isChecked("vlessAllowInsecure"),
+      wsPath: transport === "ws" ? optionalText("vlessWsPath") : null,
+      wsHost: transport === "ws" ? optionalText("vlessWsHost") : null
+    };
+  } else {
+    fields = {
+      password: credentialOrNull(formValue("hy2Password")),
+      sni: optionalText("hy2Sni"),
+      allowInsecure: isChecked("hy2AllowInsecure"),
+      obfsType: optionalText("hy2ObfsType"),
+      obfsPassword: credentialOrNull(formValue("hy2ObfsPassword")),
+      upMbps: optionalInteger("hy2UpMbps"),
+      downMbps: optionalInteger("hy2DownMbps"),
+      portHopping: optionalText("hy2PortHopping"),
+      pinSha256: credentialOrNull(formValue("hy2PinSha256")),
+      alpn: optionalText("hy2Alpn")
+    };
+  }
+  return {
+    name: trimmedValue("nodeName"),
+    protocol: currentProtocol,
+    server: trimmedValue("nodeServer"),
+    port: port,
+    fields: fields
+  };
+}
+
+async function saveNode(asActive) {
+  if (saving) { return; }
+  const payload = collectNodeForm();
+  const isEdit = editingNodeId !== null;
+  const editId = editingNodeId;
+  const beforeData = catalogData;
+  setModalError("");
+  setModalBusy(true);
+  try {
+    let data;
+    if (isEdit) {
+      data = await apiWrite("PUT", "/api/nodes/" + encodeURIComponent(editId), payload);
+    } else {
+      data = await apiWrite("POST", "/api/nodes", payload);
+    }
+    let targetId = editId;
+    if (!isEdit) {
+      const oldIds = {};
+      (beforeData.nodes || []).forEach(function (node) { oldIds[node.id] = true; });
+      const created = (data && Array.isArray(data.nodes) ? data.nodes : []).filter(function (node) {
+        return !oldIds[node.id];
+      });
+      if (created.length) {
+        targetId = created[created.length - 1].id;
+      } else if (data && Array.isArray(data.nodes)) {
+        for (let i = data.nodes.length - 1; i >= 0; i--) {
+          const candidate = data.nodes[i];
+          if (!candidate.native && candidate.name === payload.name
+              && candidate.server === payload.server && String(candidate.port) === String(payload.port)) {
+            targetId = candidate.id;
+            break;
+          }
+        }
+      }
+    }
+    let finalData = data;
+    let activeError = null;
+    const activeId = data && data.activeNodeId ? data.activeNodeId : "";
+    if (asActive && targetId && targetId !== activeId) {
+      try {
+        finalData = await apiWrite("POST", "/api/nodes/active", { id: targetId });
+      } catch (error) {
+        activeError = error;
+      }
+    }
+    setModalBusy(false);
+    closeNodeModal();
+    if (activeError) {
+      renderNodes(finalData || data);
+      showBanner("节点已保存，但设为当前失败：" + (activeError.message || "未知错误"), true);
+      await loadNodes();
+      return;
+    }
+    const activeName = findNodeName(finalData, finalData && finalData.activeNodeId);
+    renderNodes(finalData || data);
+    hideBanner();
+    showBanner(asActive
+      ? "节点已保存并设为当前" + (activeName ? "：" + activeName : "")
+      : "节点已保存", false);
+    await loadNodes();
+  } catch (error) {
+    setModalBusy(false);
+    setModalError(error && error.message ? error.message : "保存失败");
+  }
+}
+
+/* ===== 切换当前节点 ===== */
+async function switchActive(id) {
+  if (switching) { return; }
+  switching = true;
+  hideBanner();
+  try {
+    const data = await apiWrite("POST", "/api/nodes/active", { id: id });
+    renderNodes(data);
+    const name = findNodeName(data, data.activeNodeId || id);
+    showBanner("已切换当前节点" + (name ? "：" + name : ""), false);
+    await loadNodes();
+  } catch (error) {
+    const message = "切换当前节点失败：" + (error && error.message ? error.message : "未知错误");
+    await loadNodes();
+    showBanner(message, true);
+  } finally {
+    switching = false;
+  }
+}
+
+/* ===== 删除节点 ===== */
+function requestDeleteNode(node) {
+  if (!node) { return; }
+  pendingDeleteId = node.id;
+  document.getElementById("nodeDeleteTarget").textContent =
+    (node.name || "未命名节点") + "（" + protocolLabel(node.protocol) + " · " + formatServer(node) + "）";
+  const notes = [];
+  if (node.source === "SUBSCRIPTION") {
+    notes.push("该节点来自订阅，删除后下次更新订阅时会重新出现。");
+  }
+  if (node.id === catalogData.activeNodeId) {
+    notes.push("当前节点正在使用，需先切换到其他节点才能删除。");
+  }
+  if (!notes.length) {
+    notes.push("删除后将从 nodes.yml 移除，不可恢复。");
+  }
+  document.getElementById("nodeDeleteNote").textContent = notes.join(" ");
+  document.getElementById("nodeDeleteState").textContent = "";
+  const okButton = document.getElementById("nodeDeleteOk");
+  okButton.disabled = false;
+  showModalDialog(document.getElementById("nodeDeleteDialog"));
+  syncBodyModalLock();
+}
+function closeDeleteDialog() {
+  closeModalDialog(document.getElementById("nodeDeleteDialog"));
+  syncBodyModalLock();
+}
+async function deleteNode(id) {
+  if (deleting || !id) { return; }
+  deleting = true;
+  const okButton = document.getElementById("nodeDeleteOk");
+  const state = document.getElementById("nodeDeleteState");
+  okButton.disabled = true;
+  state.textContent = "删除中…";
+  try {
+    await apiWrite("DELETE", "/api/nodes/" + encodeURIComponent(id));
+    closeDeleteDialog();
+    hideBanner();
+    showBanner("节点已删除", false);
+    await loadNodes();
+  } catch (error) {
+    closeDeleteDialog();
+    const message = error && error.message ? error.message : "未知错误";
+    if (error && error.status === 409) {
+      const text = message.indexOf("切换") >= 0 ? message : "当前节点正在使用，请先切换当前节点";
+      showBanner("删除失败：" + text, true);
+    } else {
+      showBanner("删除失败：" + message, true);
+    }
+  } finally {
+    deleting = false;
+    okButton.disabled = false;
+    state.textContent = "";
+  }
+}
+
+/* ===== 导入订阅 ===== */
+function selectedPreviewKeys() {
+  const keys = [];
+  document.querySelectorAll("#subPreviewNodes input[type=checkbox]:checked").forEach(function (box) {
+    if (box.value) { keys.push(box.value); }
+  });
+  return keys;
+}
+function updateSelectAllState() {
+  const boxes = document.querySelectorAll("#subPreviewNodes input[type=checkbox]");
+  const all = document.getElementById("subSelectAll");
+  if (!all) { return; }
+  let checked = 0;
+  boxes.forEach(function (box) { if (box.checked) { checked++; } });
+  all.checked = boxes.length > 0 && checked === boxes.length;
+  all.indeterminate = checked > 0 && checked < boxes.length;
+  all.disabled = boxes.length === 0 || importing;
+}
+function updateImportButton() {
+  const button = document.getElementById("subImportSubmit");
+  const count = selectedPreviewKeys().length;
+  button.textContent = "导入 " + count + " 个节点";
+  button.disabled = importing || previewing || count === 0;
+  updateSelectAllState();
+}
+function setSubImportBusy(busy, stateText) {
+  importing = busy;
+  ["subPreviewBtn", "subImportSubmit", "subImportCancel", "subImportClose"].forEach(function (id) {
+    const button = document.getElementById(id);
+    if (button) { button.disabled = busy; }
+  });
+  ["subUrl", "subName", "subReplaceExisting"].forEach(function (id) {
+    const field = document.getElementById(id);
+    if (field) { field.disabled = busy || previewing; }
+  });
+  document.getElementById("subImportState").textContent = stateText || "";
+  updateImportButton();
+}
+function setPreviewBusy(busy) {
+  previewing = busy;
+  const button = document.getElementById("subPreviewBtn");
+  button.disabled = busy || importing;
+  button.textContent = busy ? "解析中…" : "拉取并解析";
+  document.getElementById("subUrl").disabled = busy || importing;
+  document.getElementById("subName").disabled = busy || importing;
+  document.getElementById("subReplaceExisting").disabled = busy || importing;
+  document.getElementById("subImportCancel").disabled = busy || importing;
+  document.getElementById("subImportClose").disabled = busy || importing;
+  document.getElementById("subImportState").textContent = busy ? "正在拉取订阅…" : "";
+  updateImportButton();
+}
+function resetSubscriptionImport() {
+  previewData = null;
+  previewUrl = "";
+  subPreviewToken++;
+  previewing = false;
+  importing = false;
+  document.getElementById("subName").value = "";
+  document.getElementById("subUrl").value = "";
+  document.getElementById("subReplaceExisting").checked = false;
+  document.getElementById("subImportError").hidden = true;
+  document.getElementById("subImportError").textContent = "";
+  document.getElementById("subPreviewBtn").disabled = false;
+  document.getElementById("subPreviewBtn").textContent = "拉取并解析";
+  document.getElementById("subUrl").disabled = false;
+  document.getElementById("subName").disabled = false;
+  document.getElementById("subReplaceExisting").disabled = false;
+  document.getElementById("subImportCancel").disabled = false;
+  document.getElementById("subImportClose").disabled = false;
+  document.getElementById("subImportState").textContent = "";
+  renderPreviewEmpty("填写订阅链接后点击“拉取并解析”。");
+  updateImportButton();
+}
+function renderPreviewEmpty(message) {
+  const box = document.getElementById("subPreview");
+  clearChildren(box);
+  const p = el("p", "hint preview-empty", message);
+  box.appendChild(p);
+}
+function renderPreview(data) {
+  const box = document.getElementById("subPreview");
+  clearChildren(box);
+  const total = Number(data.total) || 0;
+  const supported = Number(data.supported) || 0;
+  const groups = Array.isArray(data.groups) ? data.groups : [];
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const unsupported = Array.isArray(data.unsupported) ? data.unsupported : [];
+
+  const head = el("div", "preview-head");
+  head.appendChild(el("strong", "preview-stats",
+    "共 " + total + " 行 · 可导入 " + supported + " 个节点 · 不可解析 " + unsupported.length + " 行"));
+  box.appendChild(head);
+
+  const groupWrap = el("div", "preview-groups");
+  groups.forEach(function (group) {
+    const protocol = String(group.protocol || "");
+    const detail = group.detail ? " · " + group.detail : "";
+    const chip = el("span", "group-chip",
+      protocolLabel(protocol) + detail + " × " + (Number(group.count) || 0));
+    groupWrap.appendChild(chip);
+  });
+  if (groups.length) { box.appendChild(groupWrap); }
+
+  if (!nodes.length) {
+    box.appendChild(el("p", "hint preview-empty", "没有可导入的节点"));
+  } else {
+    const tools = el("div", "preview-tools");
+    const selectLabel = el("label", "select-all");
+    const selectAll = document.createElement("input");
+    selectAll.type = "checkbox";
+    selectAll.id = "subSelectAll";
+    selectAll.checked = true;
+    selectAll.addEventListener("change", function () {
+      document.querySelectorAll("#subPreviewNodes input[type=checkbox]").forEach(function (item) {
+        item.checked = selectAll.checked;
+      });
+      updateImportButton();
+    });
+    selectLabel.appendChild(selectAll);
+    selectLabel.appendChild(document.createTextNode("全选可导入节点"));
+    tools.appendChild(selectLabel);
+    tools.appendChild(el("span", "hint", "默认全部勾选，可取消不需要导入的节点"));
+    box.appendChild(tools);
+
+    const list = el("div", "preview-nodes");
+    list.id = "subPreviewNodes";
+    nodes.forEach(function (node) {
+      const label = el("label", "preview-row");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = node.key || "";
+      checkbox.checked = true;
+      checkbox.addEventListener("change", updateImportButton);
+      label.appendChild(checkbox);
+
+      const main = el("span", "preview-row-main");
+      main.appendChild(el("span", "preview-row-name", node.name || "未命名节点"));
+      const server = (node.server || "") + ":" + (node.port === null || node.port === undefined ? "" : node.port);
+      main.appendChild(el("span", "preview-row-meta", server + (node.summary ? " · " + node.summary : "")));
+      label.appendChild(main);
+
+      const badge = el("span", ("proto-badge " + (PROTOCOL_CLASS[node.protocol] || "")).trim(),
+        protocolLabel(node.protocol));
+      label.appendChild(badge);
+      list.appendChild(label);
+    });
+    box.appendChild(list);
+  }
+
+  if (unsupported.length) {
+    const details = el("details", "preview-unsupported");
+    details.open = true;
+    const summary = el("summary", null, "不可解析条目 " + unsupported.length + " 行");
+    details.appendChild(summary);
+    const ul = document.createElement("ul");
+    unsupported.forEach(function (line) {
+      let prefix = "";
+      const lineNumber = Number(line.lineNumber);
+      if (isFinite(lineNumber) && lineNumber > 0) { prefix = "第 " + lineNumber + " 行 · "; }
+      const scheme = line.scheme ? line.scheme + " · " : "";
+      const item = el("li", null, prefix + scheme + (line.reason || "不可解析"));
+      ul.appendChild(item);
+    });
+    details.appendChild(ul);
+    box.appendChild(details);
+  }
+  updateImportButton();
+}
+function openSubscriptionImport() {
+  resetSubscriptionImport();
+  document.getElementById("subImportTitle").textContent = "导入订阅";
+  showModalDialog(document.getElementById("subImportModal"));
+  syncBodyModalLock();
+  document.getElementById("subUrl").focus();
+}
+function closeSubscriptionImport() {
+  if (previewing || importing) { return; }
+  closeModalDialog(document.getElementById("subImportModal"));
+  syncBodyModalLock();
+}
+async function previewSubscription() {
+  if (previewing || importing) { return; }
+  const url = trimmedValue("subUrl");
+  setBoxText("subImportError", "");
+  if (!url) {
+    setBoxText("subImportError", "请输入订阅链接");
+    document.getElementById("subUrl").focus();
+    return;
+  }
+  const token = ++subPreviewToken;
+  previewData = null;
+  previewUrl = "";
+  setPreviewBusy(true);
+  renderPreviewEmpty("正在拉取并解析订阅…");
+  try {
+    const data = await apiWrite("POST", "/api/nodes/subscriptions/preview", { url: url });
+    if (token !== subPreviewToken) { return; }
+    previewData = data;
+    previewUrl = url;
+    renderPreview(data);
+  } catch (error) {
+    if (token !== subPreviewToken) { return; }
+    previewData = null;
+    previewUrl = "";
+    renderPreviewEmpty("预览失败，请检查订阅链接或网络后重试。");
+    setBoxText("subImportError", "拉取解析失败：" + (error && error.message ? error.message : "未知错误"));
+  } finally {
+    if (token === subPreviewToken) { setPreviewBusy(false); }
+  }
+}
+async function importSubscription() {
+  if (previewing || importing) { return; }
+  const url = trimmedValue("subUrl");
+  setBoxText("subImportError", "");
+  if (!url) {
+    setBoxText("subImportError", "请输入订阅链接");
+    return;
+  }
+  if (!previewData || previewUrl !== url) {
+    setBoxText("subImportError", "订阅链接已变更，请先重新点击“拉取并解析”");
+    return;
+  }
+  const keys = selectedPreviewKeys();
+  if (!keys.length) {
+    setBoxText("subImportError", "请至少选择一个要导入的节点");
+    return;
+  }
+  const payload = {
+    name: trimmedValue("subName") || null,
+    url: url,
+    nodeKeys: keys,
+    replaceExisting: isChecked("subReplaceExisting")
+  };
+  setSubImportBusy(true, "导入中…");
+  try {
+    const result = await apiWrite("POST", "/api/nodes/subscriptions", payload);
+    setSubImportBusy(false, "");
+    closeModalDialog(document.getElementById("subImportModal"));
+    syncBodyModalLock();
+    hideBanner();
+    const count = result && result.importedCount !== undefined ? result.importedCount : keys.length;
+    showBanner("已导入 " + count + " 个节点", false);
+    await loadNodes();
+  } catch (error) {
+    setSubImportBusy(false, "");
+    setBoxText("subImportError", "导入失败：" + (error && error.message ? error.message : "未知错误"));
+  }
+}
+
+/* ===== 订阅管理 ===== */
+function setSubManageError(message) {
+  setBoxText("subManageError", message ? "操作失败：" + message : "");
+}
+function renderSubManageList() {
+  const list = document.getElementById("subManageList");
+  clearChildren(list);
+  const subs = catalogData && Array.isArray(catalogData.subscriptions) ? catalogData.subscriptions : [];
+  if (!subs.length) {
+    const empty = el("div", "sub-empty");
+    empty.appendChild(el("b", null, "尚未导入订阅"));
+    empty.appendChild(el("span", null, "可通过页面顶部“导入订阅”粘贴订阅链接并选择节点。"));
+    list.appendChild(empty);
+    return;
+  }
+  subs.forEach(function (sub) {
+    const item = el("div", "sub-item");
+    item.dataset.subscriptionId = sub.id || "";
+    const main = el("div", "sub-main");
+    main.appendChild(el("div", "sub-name", sub.name || "未命名订阅"));
+    const url = el("div", "sub-url", sub.maskedUrl || "***");
+    url.title = "订阅链接已脱敏展示";
+    main.appendChild(url);
+    const meta = el("div", "sub-meta",
+      "节点 " + (Number(sub.nodeCount) || 0) + " 个 · 最后更新 " + formatTimestamp(sub.updatedAt));
+    main.appendChild(meta);
+    if (sub.lastError) {
+      main.appendChild(el("div", "sub-error", "最近错误：" + sub.lastError));
+    }
+    item.appendChild(main);
+
+    const actions = el("div", "sub-actions");
+    const refreshButton = el("button", "btn", subRefreshingId === sub.id ? "更新中…" : "立即更新");
+    refreshButton.type = "button";
+    refreshButton.dataset.subAction = "refresh";
+    refreshButton.dataset.id = sub.id || "";
+    refreshButton.disabled = subBusy;
+    refreshButton.setAttribute("aria-label", "立即更新订阅 " + (sub.name || ""));
+    const deleteButton = el("button", "btn danger", "删除");
+    deleteButton.type = "button";
+    deleteButton.dataset.subAction = "delete";
+    deleteButton.dataset.id = sub.id || "";
+    deleteButton.disabled = subBusy;
+    deleteButton.setAttribute("aria-label", "删除订阅 " + (sub.name || ""));
+    actions.appendChild(refreshButton);
+    actions.appendChild(deleteButton);
+    item.appendChild(actions);
+    list.appendChild(item);
+  });
+}
+function openSubManage() {
+  subBusy = false;
+  subRefreshingId = null;
+  pendingSubDeleteId = null;
+  setSubManageError("");
+  setNotice("subManageNotice", "");
+  document.getElementById("subManageState").textContent = SUB_MANAGE_HINT;
+  renderSubManageList();
+  const modal = document.getElementById("subManageModal");
+  showModalDialog(modal);
+  syncBodyModalLock();
+  //打开时拉取最新订阅列表
+  loadNodes().then(function (data) {
+    if (data && isDialogOpen(modal) && !subBusy) {
+      renderSubManageList();
+    }
+  });
+}
+function closeSubManage() {
+  if (subBusy || deletingSub) { return; }
+  closeModalDialog(document.getElementById("subManageModal"));
+  syncBodyModalLock();
+}
+async function refreshSubscription(id) {
+  if (subBusy || !id) { return; }
+  const sub = findSubscription(id);
+  subBusy = true;
+  subRefreshingId = id;
+  setSubManageError("");
+  setNotice("subManageNotice", "");
+  document.getElementById("subManageState").textContent = "正在更新订阅…";
+  renderSubManageList();
+  try {
+    const result = await apiWrite("POST", "/api/nodes/subscriptions/" + encodeURIComponent(id) + "/refresh");
+    const added = Number(result && result.added) || 0;
+    const updated = Number(result && result.updated) || 0;
+    const removed = Number(result && result.removed) || 0;
+    let message = "订阅已更新：新增 " + added + "、更新 " + updated + "、移除 " + removed + " 个节点";
+    const fallback = !!(result && result.activeFallback);
+    if (fallback) {
+      message += "；当前节点已被移除，已回退到原生 Trojan";
+    }
+    subBusy = false;
+    subRefreshingId = null;
+    await loadNodes();
+    renderSubManageList();
+    document.getElementById("subManageState").textContent = SUB_MANAGE_HINT;
+    if (fallback) {
+      setNotice("subManageNotice", message, true);
+    } else {
+      setNotice("subManageNotice", message, false);
+    }
+    const name = sub && sub.name ? sub.name : "";
+    showBanner((fallback ? "订阅已更新（当前节点已被移除，已回退到原生 Trojan）" : "订阅已更新")
+      + (name ? "：" + name : ""), false);
+  } catch (error) {
+    subBusy = false;
+    subRefreshingId = null;
+    const message = error && error.message ? error.message : "未知错误";
+    await loadNodes();
+    if (isDialogOpen(document.getElementById("subManageModal"))) {
+      renderSubManageList();
+      document.getElementById("subManageState").textContent = SUB_MANAGE_HINT;
+      setSubManageError(message);
+    } else {
+      showBanner("更新订阅失败：" + message, true);
+    }
+  }
+}
+function requestDeleteSubscription(sub) {
+  if (!sub || subBusy) { return; }
+  pendingSubDeleteId = sub.id;
+  document.getElementById("subDeleteTarget").textContent = sub.name || "未命名订阅";
+  const notes = ["将同时删除该订阅下已导入的 " + (Number(sub.nodeCount) || 0) + " 个节点，且不可恢复。"];
+  let activeInSub = false;
+  const activeId = catalogData && catalogData.activeNodeId;
+  const nodes = catalogData && Array.isArray(catalogData.nodes) ? catalogData.nodes : [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i].id === activeId && nodes[i].subscriptionId === sub.id) {
+      activeInSub = true;
+      break;
+    }
+  }
+  notes.push(activeInSub
+    ? "当前节点属于该订阅，删除时会先切回原生 Trojan。"
+    : "订阅记录本身也会被移除。");
+  document.getElementById("subDeleteNote").textContent = notes.join(" ");
+  document.getElementById("subDeleteState").textContent = "";
+  const okButton = document.getElementById("subDeleteOk");
+  okButton.disabled = false;
+  showModalDialog(document.getElementById("subDeleteDialog"));
+  syncBodyModalLock();
+}
+function closeSubDeleteDialog() {
+  if (deletingSub) { return; }
+  closeModalDialog(document.getElementById("subDeleteDialog"));
+  syncBodyModalLock();
+  pendingSubDeleteId = null;
+}
+async function deleteSubscription(id) {
+  if (deletingSub || !id) { return; }
+  deletingSub = true;
+  subBusy = true;
+  const okButton = document.getElementById("subDeleteOk");
+  const state = document.getElementById("subDeleteState");
+  okButton.disabled = true;
+  state.textContent = "删除中…";
+  setSubManageError("");
+  setNotice("subManageNotice", "");
+  const sub = findSubscription(id);
+  try {
+    await apiWrite("DELETE", "/api/nodes/subscriptions/" + encodeURIComponent(id));
+    deletingSub = false;
+    subBusy = false;
+    pendingSubDeleteId = null;
+    closeModalDialog(document.getElementById("subDeleteDialog"));
+    syncBodyModalLock();
+    await loadNodes();
+    const name = sub && sub.name ? sub.name : "";
+    if (isDialogOpen(document.getElementById("subManageModal"))) {
+      renderSubManageList();
+      document.getElementById("subManageState").textContent = SUB_MANAGE_HINT;
+      setNotice("subManageNotice", "订阅已删除" + (name ? "：" + name : ""), false);
+    }
+    hideBanner();
+    showBanner("订阅已删除" + (name ? "：" + name : ""), false);
+  } catch (error) {
+    deletingSub = false;
+    subBusy = false;
+    okButton.disabled = false;
+    state.textContent = "";
+    closeModalDialog(document.getElementById("subDeleteDialog"));
+    syncBodyModalLock();
+    pendingSubDeleteId = null;
+    const message = error && error.message ? error.message : "未知错误";
+    await loadNodes();
+    if (isDialogOpen(document.getElementById("subManageModal"))) {
+      renderSubManageList();
+      document.getElementById("subManageState").textContent = SUB_MANAGE_HINT;
+      setSubManageError(message);
+    } else {
+      showBanner("删除订阅失败：" + message, true);
+    }
+  }
+}
+
+/* ===== 内核设置 ===== */
+function coreStateLabel(state) {
+  const key = state ? String(state) : "NOT_REQUIRED";
+  return CORE_STATE_LABELS[key] ? CORE_STATE_LABELS[key] + "（" + key + "）" : key;
+}
+function renderCoreModal(core) {
+  const data = core || {};
+  document.getElementById("coreStateValue").textContent = coreStateLabel(data.state);
+  document.getElementById("corePlatformValue").textContent = data.platform || "—";
+  document.getElementById("coreBinaryPathValue").textContent = data.binaryPath || "未解析到内核文件";
+  document.getElementById("coreVersionValue").textContent = data.version || "—";
+  document.getElementById("coreLocalPortValue").textContent =
+    data.localPort !== null && data.localPort !== undefined ? String(data.localPort) : "—";
+  const errorBox = document.getElementById("coreErrorValue");
+  errorBox.textContent = data.error || "—";
+  if (!data.error) { errorBox.classList.remove("error"); } else { errorBox.classList.add("error"); }
+  const platformHint = document.getElementById("corePlatformHint");
+  platformHint.textContent = data.platform
+    ? "当前平台：" + data.platform : "无法识别当前平台";
+}
+function setCoreBusy(busy, stateText) {
+  coreBusy = busy;
+  ["corePathSave", "coreDownload", "coreRetry", "coreCloseBtn", "coreModalClose", "corePathInput"]
+    .forEach(function (id) {
+      const item = document.getElementById(id);
+      if (item) { item.disabled = busy; }
+    });
+  document.getElementById("coreState").textContent = stateText || "";
+  const settingsButton = document.getElementById("coreSettingsBtn");
+  if (settingsButton) { settingsButton.disabled = busy; }
+  const retryButton = document.getElementById("coreRetryBtn");
+  if (retryButton) { retryButton.disabled = busy; }
+}
+function normalizePathForCompare(value) {
+  return String(value || "").trim().replace(/\\/g, "/").replace(/\/+$/, "");
+}
+function pathMatchesResult(inputPath, resolvedPath) {
+  const input = normalizePathForCompare(inputPath);
+  const resolved = normalizePathForCompare(resolvedPath);
+  if (!input || !resolved) { return false; }
+  if (input === resolved) { return true; }
+  if (/^[A-Za-z]:\//.test(input)) {
+    return /^[A-Za-z]:\//.test(resolved) && input.toLowerCase() === resolved.toLowerCase();
+  }
+  if (input.charAt(0) === "/") { return false; }
+  //相对路径相对数据目录解析：解析结果应以 /<输入路径> 结尾
+  return resolved.length > input.length && resolved.slice(-(input.length + 1)) === "/" + input;
+}
+async function openCoreModal() {
+  if (coreBusy) { return; }
+  setBoxText("coreError", "");
+  setNotice("coreNotice", "");
+  const core = catalogData ? catalogData.core : null;
+  renderCoreModal(core);
+  document.getElementById("corePathInput").value = "";
+  document.getElementById("coreState").textContent = "";
+  const modal = document.getElementById("coreModal");
+  showModalDialog(modal);
+  syncBodyModalLock();
+  //打开时拉取最新内核状态，避免展示过期路径/状态
+  const data = await loadNodes();
+  if (isDialogOpen(modal) && !coreBusy && data && data.core) {
+    renderCoreModal(data.core);
+  }
+}
+function closeCoreModal() {
+  if (coreBusy) { return; }
+  closeModalDialog(document.getElementById("coreModal"));
+  syncBodyModalLock();
+}
+async function applyCoreResult(result, noticeText) {
+  if (result) {
+    renderCoreModal(result);
+    catalogData = Object.assign({}, catalogData, { core: result });
+  }
+  try {
+    await loadNodes();
+  } finally {
+    const latest = catalogData ? catalogData.core : null;
+    if (latest) { renderCoreModal(latest); }
+    setCoreBusy(false, "");
+  }
+  if (noticeText) { setNotice("coreNotice", noticeText, false); }
+}
+async function installCore(mode) {
+  if (coreBusy) { return; }
+  setBoxText("coreError", "");
+  setNotice("coreNotice", "");
+  let payload;
+  let path = "";
+  if (mode === "path") {
+    path = trimmedValue("corePathInput");
+    if (!path) {
+      setBoxText("coreError", "请输入 sing-box 内核路径");
+      document.getElementById("corePathInput").focus();
+      return;
+    }
+    payload = { mode: "path", path: path };
+    setCoreBusy(true, "正在保存内核路径…");
+  } else {
+    payload = { mode: "download" };
+    setCoreBusy(true, "正在下载当前平台内核（可能需要较长时间）…");
+  }
+  try {
+    const result = await apiWrite("POST", "/api/nodes/core/install", payload);
+    let notice = mode === "path" ? "内核路径已保存" : "内核已下载并校验";
+    let pathWarning = "";
+    if (mode === "path") {
+      const resolved = result && result.binaryPath ? String(result.binaryPath) : "";
+      if (!resolved) {
+        notice = "内核路径已保存，但未解析到可执行文件";
+        pathWarning = "未解析到可执行文件：请确认该路径存在且具有可执行权限。保存已生效，文件缺失或不可执行时手动路径会被忽略。";
+      } else if (!pathMatchesResult(path, resolved)) {
+        notice = "内核路径已保存，但当前未使用该路径";
+        pathWarning = "指定的路径未生效（文件可能不存在或不可执行），当前解析到的内核为：" + resolved;
+      } else {
+        notice = "内核路径已保存，当前解析为：" + resolved;
+      }
+    }
+    await applyCoreResult(result, pathWarning ? "" : notice);
+    if (pathWarning) {
+      setBoxText("coreError", pathWarning);
+    } else {
+      hideBanner();
+      showBanner(notice, false);
+    }
+  } catch (error) {
+    setCoreBusy(false, "");
+    const message = error && error.message ? error.message : "未知错误";
+    const prefix = mode === "path" ? "保存内核路径失败：" : "下载内核失败：";
+    setBoxText("coreError", prefix + message);
+    await loadNodes();
+    if (isDialogOpen(document.getElementById("coreModal"))) {
+      if (catalogData && catalogData.core) { renderCoreModal(catalogData.core); }
+      setBoxText("coreError", prefix + message);
+    } else {
+      showBanner(prefix + message, true);
+    }
+  }
+}
+async function retryCore() {
+  if (coreBusy) { return; }
+  setBoxText("coreError", "");
+  setNotice("coreNotice", "");
+  setCoreBusy(true, "正在重试启动 sing-box 内核…");
+  try {
+    const result = await apiWrite("POST", "/api/nodes/core/retry", {});
+    let notice = "已重试启动内核";
+    if (result && result.state === "NOT_REQUIRED") {
+      notice = "当前节点为原生 Trojan，无需启动 sing-box 内核";
+    } else if (result && result.state === "RUNNING") {
+      notice = "sing-box 内核已启动";
+    } else if (result && result.state === "STOPPED" && isActiveNodeNative()) {
+      notice = "当前节点为原生 Trojan，无需启动 sing-box 内核";
+    }
+    await applyCoreResult(result, notice);
+    const isModal = isDialogOpen(document.getElementById("coreModal"));
+    if (isModal) { setNotice("coreNotice", notice, false); }
+    hideBanner();
+    showBanner(notice, false);
+  } catch (error) {
+    setCoreBusy(false, "");
+    const message = "重试启动失败：" + (error && error.message ? error.message : "未知错误");
+    await loadNodes();
+    if (isDialogOpen(document.getElementById("coreModal"))) {
+      if (catalogData && catalogData.core) { renderCoreModal(catalogData.core); }
+      setBoxText("coreError", message);
+    } else {
+      showBanner(message, true);
+    }
+  }
+}
+
+/* ===== 事件绑定 ===== */
+document.getElementById("nodeRows").addEventListener("click", function (event) {
+  const target = event.target && event.target.closest ? event.target.closest("button[data-action]") : null;
+  if (!target) { return; }
+  const action = target.dataset.action;
+  const id = target.dataset.id;
+  const node = findNode(id);
+  if (!node) { return; }
+  if (action === "switch") {
+    switchActive(id);
+  } else if (action === "edit") {
+    openNodeModal(node);
+  } else if (action === "delete") {
+    requestDeleteNode(node);
+  }
+});
+document.getElementById("nodeSearch").addEventListener("input", function () {
+  searchQuery = this.value.trim().toLowerCase();
+  renderNodeRows(catalogData);
+});
+document.querySelectorAll("#nodeFilters .filter-btn").forEach(function (button) {
+  button.addEventListener("click", function () {
+    activeFilter = button.dataset.filter;
+    document.querySelectorAll("#nodeFilters .filter-btn").forEach(function (item) {
+      const active = item === button;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    renderNodeRows(catalogData);
+  });
+});
+document.getElementById("addNode").addEventListener("click", function () {
+  openNodeModal(null);
+});
+document.getElementById("nodeForm").addEventListener("submit", function (event) {
+  event.preventDefault();
+  saveNode(false);
+});
+document.getElementById("nodeSaveActive").addEventListener("click", function () {
+  saveNode(true);
+});
+document.getElementById("nodeCancel").addEventListener("click", closeNodeModal);
+document.getElementById("nodeModalClose").addEventListener("click", closeNodeModal);
+const nodeModal = document.getElementById("nodeModal");
+nodeModal.addEventListener("click", function (event) {
+  if (event.target === nodeModal) { closeNodeModal(); }
+});
+nodeModal.addEventListener("cancel", function (event) {
+  if (saving) { event.preventDefault(); }
+});
+nodeModal.addEventListener("close", syncBodyModalLock);
+document.querySelectorAll("#nodeProtocolSeg button").forEach(function (button) {
+  button.addEventListener("click", function () {
+    if (button.dataset.protocol === currentProtocol) { return; }
+    setProtocol(button.dataset.protocol, true);
+  });
+});
+document.getElementById("vlessSecurity").addEventListener("change", updateVlessSubfields);
+document.getElementById("vlessTransport").addEventListener("change", updateVlessSubfields);
+
+const nodeDeleteDialog = document.getElementById("nodeDeleteDialog");
+document.getElementById("nodeDeleteOk").addEventListener("click", function () {
+  deleteNode(pendingDeleteId);
+});
+document.getElementById("nodeDeleteCancel").addEventListener("click", closeDeleteDialog);
+document.getElementById("nodeDeleteClose").addEventListener("click", closeDeleteDialog);
+nodeDeleteDialog.addEventListener("click", function (event) {
+  if (event.target === nodeDeleteDialog) { closeDeleteDialog(); }
+});
+nodeDeleteDialog.addEventListener("close", function () {
+  pendingDeleteId = null;
+  syncBodyModalLock();
+});
+
+/* ===== 订阅导入/管理/内核弹框事件 ===== */
+document.getElementById("openSubscriptionImport").addEventListener("click", openSubscriptionImport);
+document.getElementById("openSubscriptionManage").addEventListener("click", openSubManage);
+document.getElementById("openCoreSettings").addEventListener("click", openCoreModal);
+
+const subImportModal = document.getElementById("subImportModal");
+document.getElementById("subPreviewBtn").addEventListener("click", previewSubscription);
+document.getElementById("subUrl").addEventListener("input", function () {
+  if (previewData && previewUrl !== trimmedValue("subUrl")) {
+    previewData = null;
+    previewUrl = "";
+    clearChildren(document.getElementById("subPreview"));
+    renderPreviewEmpty("订阅链接已变更，请重新点击“拉取并解析”。");
+    updateImportButton();
+  }
+});
+document.getElementById("subUrl").addEventListener("keydown", function (event) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    previewSubscription();
+  }
+});
+document.getElementById("subImportSubmit").addEventListener("click", importSubscription);
+document.getElementById("subImportCancel").addEventListener("click", closeSubscriptionImport);
+document.getElementById("subImportClose").addEventListener("click", closeSubscriptionImport);
+subImportModal.addEventListener("click", function (event) {
+  if (event.target === subImportModal) { closeSubscriptionImport(); }
+});
+subImportModal.addEventListener("cancel", function (event) {
+  if (previewing || importing) { event.preventDefault(); }
+});
+subImportModal.addEventListener("close", function () {
+  subPreviewToken++;
+  previewing = false;
+  importing = false;
+  syncBodyModalLock();
+});
+
+const subManageModal = document.getElementById("subManageModal");
+document.getElementById("subManageList").addEventListener("click", function (event) {
+  const button = event.target && event.target.closest
+    ? event.target.closest("button[data-sub-action]") : null;
+  if (!button) { return; }
+  const id = button.dataset.id;
+  if (button.dataset.subAction === "refresh") {
+    refreshSubscription(id);
+  } else if (button.dataset.subAction === "delete") {
+    requestDeleteSubscription(findSubscription(id));
+  }
+});
+document.getElementById("subManageDone").addEventListener("click", closeSubManage);
+document.getElementById("subManageClose").addEventListener("click", closeSubManage);
+subManageModal.addEventListener("click", function (event) {
+  if (event.target === subManageModal) { closeSubManage(); }
+});
+subManageModal.addEventListener("cancel", function (event) {
+  if (subBusy || deletingSub) { event.preventDefault(); }
+});
+subManageModal.addEventListener("close", syncBodyModalLock);
+
+const subDeleteDialog = document.getElementById("subDeleteDialog");
+document.getElementById("subDeleteOk").addEventListener("click", function () {
+  deleteSubscription(pendingSubDeleteId);
+});
+document.getElementById("subDeleteCancel").addEventListener("click", closeSubDeleteDialog);
+document.getElementById("subDeleteClose").addEventListener("click", closeSubDeleteDialog);
+subDeleteDialog.addEventListener("click", function (event) {
+  if (event.target === subDeleteDialog) { closeSubDeleteDialog(); }
+});
+subDeleteDialog.addEventListener("cancel", function (event) {
+  if (deletingSub) { event.preventDefault(); }
+});
+subDeleteDialog.addEventListener("close", syncBodyModalLock);
+
+const coreModal = document.getElementById("coreModal");
+document.getElementById("corePathSave").addEventListener("click", function () {
+  installCore("path");
+});
+document.getElementById("corePathInput").addEventListener("keydown", function (event) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    installCore("path");
+  }
+});
+document.getElementById("coreDownload").addEventListener("click", function () {
+  installCore("download");
+});
+document.getElementById("coreRetry").addEventListener("click", retryCore);
+document.getElementById("coreCloseBtn").addEventListener("click", closeCoreModal);
+document.getElementById("coreModalClose").addEventListener("click", closeCoreModal);
+coreModal.addEventListener("click", function (event) {
+  if (event.target === coreModal) { closeCoreModal(); }
+});
+coreModal.addEventListener("cancel", function (event) {
+  if (coreBusy) { event.preventDefault(); }
+});
+coreModal.addEventListener("close", syncBodyModalLock);
+
+loadNodes();
+</script>
+</body>
+</html>

@@ -47,6 +47,8 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             .getBytes(StandardCharsets.UTF_8);
     private static final byte[] CONFIG_FALLBACK = "<html><body>config.html 加载失败</body></html>"
             .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] NODES_FALLBACK = "<html><body>nodes.html 加载失败</body></html>"
+            .getBytes(StandardCharsets.UTF_8);
 
     private final TrafficMonitor monitor;
     private final JvmMetricsCollector jvmMetrics;
@@ -55,10 +57,18 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
     private final GeoAdmin geoAdmin;
     private final ConfigExecutor configExecutor;
     private final RoutingRegistry registry;
+    private final NodeApiHandler nodeApiHandler;
 
     public AdminHttpHandler(TrafficMonitor monitor, JvmMetricsCollector jvmMetrics, Executor jvmApiExecutor,
                             RulesStore rulesStore, GeoAdmin geoAdmin,
                             ConfigExecutor configExecutor, RoutingRegistry registry) {
+        this(monitor, jvmMetrics, jvmApiExecutor, rulesStore, geoAdmin, configExecutor, registry, null);
+    }
+
+    public AdminHttpHandler(TrafficMonitor monitor, JvmMetricsCollector jvmMetrics, Executor jvmApiExecutor,
+                            RulesStore rulesStore, GeoAdmin geoAdmin,
+                            ConfigExecutor configExecutor, RoutingRegistry registry,
+                            NodeApiHandler nodeApiHandler) {
         this.monitor = monitor;
         this.jvmMetrics = jvmMetrics;
         this.jvmApiExecutor = jvmApiExecutor;
@@ -66,6 +76,7 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
         this.geoAdmin = geoAdmin;
         this.configExecutor = configExecutor;
         this.registry = registry;
+        this.nodeApiHandler = nodeApiHandler;
     }
 
     @Override
@@ -92,6 +103,15 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             if ("/config".equals(path)) {
                 respondBytes(ctx, request.protocolVersion(), HttpResponseStatus.OK,
                         StaticResources.load("/config.html", CONFIG_FALLBACK), "text/html; charset=UTF-8");
+                return;
+            }
+            if ("/nodes".equals(path)) {
+                respondBytes(ctx, request.protocolVersion(), HttpResponseStatus.OK,
+                        StaticResources.load("/nodes.html", NODES_FALLBACK), "text/html; charset=UTF-8");
+                return;
+            }
+            if (("/api/nodes".equals(path) || path.startsWith("/api/nodes/"))
+                    && nodeApiHandler != null && nodeApiHandler.handleGet(ctx, request, path)) {
                 return;
             }
             if ("/api/connections".equals(path)) {
@@ -179,10 +199,25 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
             return;
         }
 
-        if (HttpMethod.POST.equals(method)) {
+        if (HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method)
+                || HttpMethod.DELETE.equals(method)) {
             if (!isAdminWriteAllowed(request)) {
                 respond(ctx, request.protocolVersion(), HttpResponseStatus.FORBIDDEN,
                         "forbidden: missing admin header or cross-origin request", "text/plain");
+                return;
+            }
+            if ("/api/nodes".equals(path) || path.startsWith("/api/nodes/")) {
+                if (nodeApiHandler != null
+                        && nodeApiHandler.handleWrite(ctx, request, path, method)) {
+                    return;
+                }
+                respondJsonError(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
+                        "method not allowed");
+                return;
+            }
+            if (!HttpMethod.POST.equals(method)) {
+                respond(ctx, request.protocolVersion(), HttpResponseStatus.METHOD_NOT_ALLOWED,
+                        "method not allowed", "text/plain");
                 return;
             }
             if ("/api/rules".equals(path)) {
@@ -425,6 +460,14 @@ public class AdminHttpHandler extends SimpleChannelInboundHandler<FullHttpReques
         } else {
             respond(ctx, version, HttpResponseStatus.BAD_REQUEST, message, "text/plain");
         }
+    }
+
+    /** 节点 API 路由未匹配时的 JSON 错误响应，保持节点页统一解析 error 字段 */
+    private void respondJsonError(ChannelHandlerContext ctx, HttpVersion version,
+                                  HttpResponseStatus status, String message) {
+        respond(ctx, version, status,
+                NodeJsonWriter.error(message),
+                "application/json; charset=UTF-8");
     }
 
     /** 部分 JDK 异常（如 NoSuchElementException）的 message 为 null，不能直接拿去写响应体 */

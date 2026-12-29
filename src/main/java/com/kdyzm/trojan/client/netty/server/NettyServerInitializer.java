@@ -9,6 +9,7 @@ import com.kdyzm.trojan.client.netty.inbound.Socks5PasswordAuthRequestInboundHan
 import com.kdyzm.trojan.client.netty.inbound.http.HttpAuthInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.http.HttpProxyInboundHandler;
 import com.kdyzm.trojan.client.netty.inbound.http.LocalResponseEncoder;
+import com.kdyzm.trojan.client.netty.outbound.OutboundRouter;
 import com.kdyzm.trojan.client.netty.properties.ConfigProperties;
 import com.kdyzm.trojan.client.netty.properties.ConfigUtil;
 import com.kdyzm.trojan.client.netty.routing.RuleEngine;
@@ -41,13 +42,17 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
 
     private final RuleEngine ruleEngine;
 
+    private final OutboundRouter outboundRouter;
+
     public NettyServerInitializer(EventLoopGroup clientWorkGroup, ConfigProperties configProperties,
-                                  ConfigUtil configUtil, TrafficMonitor trafficMonitor, RuleEngine ruleEngine) {
+                                  ConfigUtil configUtil, TrafficMonitor trafficMonitor, RuleEngine ruleEngine,
+                                  OutboundRouter outboundRouter) {
         this.configProperties = configProperties;
         this.configUtil = configUtil;
         this.clientWorkGroup = clientWorkGroup;
         this.trafficMonitor = trafficMonitor;
         this.ruleEngine = ruleEngine;
+        this.outboundRouter = outboundRouter;
     }
 
     /**
@@ -84,7 +89,7 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
             RelayHandler relayHandler = new RelayHandler();
             pipeline.addLast(new Socks5CommandRequestDecoder());
             pipeline.addLast(new Socks5CommandRequestInboundHandler(clientWorkGroup, ruleEngine,
-                    configProperties, relayHandler));
+                    outboundRouter, relayHandler));
             pipeline.addLast(relayHandler);
             //处理http协议
         } else {
@@ -100,7 +105,7 @@ public class NettyServerInitializer extends ChannelInitializer<SocketChannel> {
                 pipeline.addLast(new HttpAuthInboundHandler(configUtil.getUsers()));
             }
             RelayHandler relayHandler = new RelayHandler();
-            pipeline.addLast(new HttpProxyInboundHandler(ruleEngine, configProperties, clientWorkGroup, relayHandler));
+            pipeline.addLast(new HttpProxyInboundHandler(ruleEngine, outboundRouter, clientWorkGroup, relayHandler));
             pipeline.addLast(relayHandler);
         }
     }

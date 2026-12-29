@@ -146,7 +146,7 @@ public class AdminHttpHandlerTest {
             counter.setTarget("socks5", RoutingDecision.PROXY, "example.com", 443);
             geoAdmin = new FakeGeoAdmin();
             handler = new AdminHttpHandler(monitor, jvmMetrics, Runnable::run,
-                    store, geoAdmin, executor, registry);
+                    store, geoAdmin, executor, registry, null);
         }
     }
 
@@ -210,6 +210,34 @@ public class AdminHttpHandlerTest {
         assertEquals(HttpResponseStatus.OK, config.status());
         assertTrue(config.content().toString(CharsetUtil.UTF_8).contains("规则配置"));
         config.release();
+
+        FullHttpResponse nodes = request(fixture.handler, get("/nodes"));
+        assertEquals(HttpResponseStatus.OK, nodes.status());
+        assertEquals("text/html; charset=UTF-8",
+                nodes.headers().get(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_TYPE));
+        assertTrue(nodes.content().toString(CharsetUtil.UTF_8).length() > 0);
+        nodes.release();
+        fixture.executor.destroy();
+    }
+
+    @Test
+    public void testNodesApiWithoutHandlerReturns405() throws Exception {
+        Fixture fixture = new Fixture(tempFolder.getRoot());
+        FullHttpResponse get = request(fixture.handler, get("/api/nodes"));
+        assertEquals(HttpResponseStatus.METHOD_NOT_ALLOWED, get.status());
+        get.release();
+
+        FullHttpResponse post = request(fixture.handler, post("/api/nodes/active", "{\"id\":\"x\"}", true));
+        assertEquals(HttpResponseStatus.METHOD_NOT_ALLOWED, post.status());
+        assertTrue(post.content().toString(CharsetUtil.UTF_8).contains("\"error\""));
+        post.release();
+
+        DefaultFullHttpRequest deleteNoHeader = new DefaultFullHttpRequest(
+                HttpVersion.HTTP_1_1, HttpMethod.DELETE, "/api/nodes/n1");
+        deleteNoHeader.headers().set("Host", "127.0.0.1:10810");
+        FullHttpResponse rejected = request(fixture.handler, deleteNoHeader);
+        assertEquals(HttpResponseStatus.FORBIDDEN, rejected.status());
+        rejected.release();
         fixture.executor.destroy();
     }
 
