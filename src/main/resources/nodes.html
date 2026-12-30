@@ -826,6 +826,27 @@ const PROTOCOL_CLASS = { TROJAN: "proto-trojan", VLESS: "proto-vless", HYSTERIA2
 let catalogData = { activeNodeId: NATIVE_ID, nodes: [], subscriptions: [], core: null };
 let activeFilter = "all";
 let searchQuery = "";
+const NODE_FILTERS = ["all", "native", "TROJAN", "VLESS", "HYSTERIA2"];
+
+function filterFromHash() {
+  const name = (location.hash || "").replace(/^#/, "");
+  return NODE_FILTERS.indexOf(name) >= 0 ? name : "all";
+}
+
+function applyNodeFilter(name, updateHash, rerender) {
+  activeFilter = NODE_FILTERS.indexOf(name) >= 0 ? name : "all";
+  document.querySelectorAll("#nodeFilters .filter-btn").forEach(function (item) {
+    const active = item.dataset.filter === activeFilter;
+    item.classList.toggle("active", active);
+    item.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  if (updateHash && location.hash !== "#" + activeFilter) {
+    location.hash = activeFilter;
+  }
+  if (rerender !== false && catalogData && Array.isArray(catalogData.nodes)) {
+    renderNodeRows(catalogData);
+  }
+}
 let editingNodeId = null;
 let currentProtocol = "TROJAN";
 let pendingDeleteId = null;
@@ -2299,14 +2320,17 @@ document.getElementById("nodeSearch").addEventListener("input", function () {
 });
 document.querySelectorAll("#nodeFilters .filter-btn").forEach(function (button) {
   button.addEventListener("click", function () {
-    activeFilter = button.dataset.filter;
-    document.querySelectorAll("#nodeFilters .filter-btn").forEach(function (item) {
-      const active = item === button;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-pressed", active ? "true" : "false");
-    });
-    renderNodeRows(catalogData);
+    const name = button.dataset.filter;
+    if (location.hash === "#" + name) {
+      //点击当前筛选不会触发 hashchange，直接应用一次
+      applyNodeFilter(name, false, true);
+    } else {
+      location.hash = name;
+    }
   });
+});
+window.addEventListener("hashchange", function () {
+  applyNodeFilter(filterFromHash(), false, true);
 });
 document.getElementById("addNode").addEventListener("click", function () {
   openNodeModal(null);
@@ -2449,6 +2473,7 @@ coreModal.addEventListener("cancel", function (event) {
 });
 coreModal.addEventListener("close", syncBodyModalLock);
 
+applyNodeFilter(filterFromHash(), false, false);
 loadNodes();
 </script>
 </body>
